@@ -5769,7 +5769,7 @@ void CAfxStreams::RecordStart(bool bPreview)
 
 		float host_framerate = m_OverrideFps ? m_OverrideFpsValue : (handle_host_framerate != nullptr ? handle_host_framerate->m_Value.m_flValue : 0);
       
-    if (MirvFix_QueueRecordStart(host_framerate, [this]() { RecordStart(); })) return;
+    if (MirvFix_QueueRecordStart(host_framerate, [this]() { RecordStart(false); })) return;
       
     advancedfx::Message("Starting recording ... \n");
 
