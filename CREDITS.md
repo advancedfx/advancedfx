@@ -438,7 +438,7 @@ https://github.com/playsur3-pixel
 
 #### 'wuXin'
 
-2026-03-10 - 2026-03-10
+2026-03-10 - 2026-09-29
 
 code
 
@@ -459,6 +459,22 @@ https://github.com/rechedev9
 code
 
 https://github.com/kaputlog
+
+#### Co1Swet
+
+2026-11-06 - 2026-11-07
+
+code
+
+https://github.com/Co1Swet
+
+#### filipealc
+
+2026-11-24 - 2026-11-24
+
+research
+
+https://github.com/filipealc
 
 ## Donors
 

@@ -6,6 +6,101 @@
 
 <release>
 <name>HLAE</name>
+<version>2.193.2</version>
+<time>2026-11-24T03:00Z</time>
+<changes>
+<change type="updated">Included AfxHookSource2 0.42.2 (2026-11-24T03:00Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
+<version>2.193.1</version>
+<time>2026-11-20T08:20Z</time>
+<changes>
+<change type="updated">Included AfxHookSource2 0.42.1 (2026-11-20T08:20Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
+<version>2.193.0</version>
+<time>2026-11-06T23:30Z</time>
+<changes>
+<change type="updated">Included AfxHookGoldSrc 2.26.0 (2026-11-06T23:30Z)</change>
+<change type="updated">Included AfxHookSource 1.136.0 (2026-11-06T23:30Z)</change>
+<change type="updated">Included AfxHookSource2 0.42.0 (2026-11-06T23:30Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
+<version>2.192.10</version>
+<time>2026-10-24T14:12Z</time>
+<changes>
+<change type="updated">Included AfxHookSource 1.135.3 (2026-10-24T14:12Z)</change>
+<change type="updated">Included AfxHookSource2 0.41.9 (2026-10-24T14:12Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
+<version>2.192.8</version>
+<time>2026-10-14T15:26Z</time>
+<changes>
+<change type="updated">Included AfxHookSource2 0.41.8 (2026-10-14T15:26Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
+<version>2.192.7</version>
+<time>2026-10-08T13:56Z</time>
+<changes>
+<change type="updated">Installer: updated ffmpeg to 9.0.2-17</change>
+<change type="updated">Included AfxHookGoldSrc 2.25.4 (2026-10-08T13:56Z)</change>
+<change type="updated">Included AfxHookSource2 0.41.7 (2026-10-08T13:56Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
+<version>2.192.6</version>
+<time>2026-09-26T15:40Z</time>
+<changes>
+<change type="updated">Included AfxHookSource2 0.41.6 (2026-09-26T15:40Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
+<version>2.192.5</version>
+<time>2026-09-26T07:30Z</time>
+<changes>
+<change type="updated">Included AfxHookSource2 0.41.5 (2026-09-26T07:30Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
+<version>2.192.4</version>
+<time>2026-09-24T11:58Z</time>
+<changes>
+<change type="updated">Included AfxHookSource2 0.41.4 (2026-09-24T11:58Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
 <version>2.192.3</version>
 <time>2026-09-23T14:38Z</time>
 <changes>

@@ -19,6 +19,7 @@
 #include "../deps/release/Detours/src/detours.h"
 
 #include <map>
+#include <unordered_set>
 #include <algorithm>
 
 void ** g_pEntityList = nullptr;
@@ -134,7 +135,7 @@ unsigned int CEntityInstance::GetHealth() {
 }
 
 int CEntityInstance::GetTeam() {
-    return *(int*)((u_char*)(this) + g_clientDllOffsets.C_BaseEntity.m_iTeamNum);
+    return (int)(*(uint8_t*)((u_char*)(this) + g_clientDllOffsets.C_BaseEntity.m_iTeamNum));
 }
 
 
@@ -176,7 +177,7 @@ SOURCESDK::CS2::CBaseHandle CEntityInstance::GetActiveWeaponHandle() {
 
 const char * CEntityInstance::GetPlayerName(){
     if (!IsPlayerController()) return nullptr;
-    return *(const char **)((u_char*)(this) + g_clientDllOffsets.CBasePlayerController.m_iszPlayerName);
+    return (const char *)((u_char*)(this) + g_clientDllOffsets.CBasePlayerController.m_iszPlayerName);
 }
 
 uint64_t CEntityInstance::GetSteamId(){
@@ -210,6 +211,45 @@ SOURCESDK::CS2::CBaseHandle CEntityInstance::GetHandle() {
 	}
 
 	return SOURCESDK::CS2::CEntityHandle::CEntityHandle();
+}
+
+SOURCESDK::CS2::CBaseHandle CEntityInstance::GetParentHandle() {
+	auto defaultHandle = SOURCESDK::CS2::CEntityHandle::CEntityHandle();
+
+	auto pGameSceneNode = *(u_char**)((u_char*)this + g_clientDllOffsets.C_BaseEntity.m_pGameSceneNode);
+	if (!pGameSceneNode) return defaultHandle;
+
+	auto pParent = *(u_char**)(pGameSceneNode + g_clientDllOffsets.CGameSceneNode.m_pParent);
+	if (!pParent) return defaultHandle;
+
+	auto pOwner = *(CEntityInstance**)(pParent + g_clientDllOffsets.CGameSceneNode.m_pOwner);
+	if (!pOwner) return defaultHandle;
+
+	return pOwner->GetHandle();
+}
+
+SOURCESDK::CS2::CBaseHandle CEntityInstance::GetRootHandle() {
+	auto lastHandle = this->GetHandle();
+	auto lastEntity = this;
+	if (!lastHandle.IsValid()) return lastHandle;
+
+	std::unordered_set<CEntityInstance*> entities {this};
+
+	while (true) {
+		auto parentHandle = lastEntity->GetParentHandle();
+		if (!parentHandle.IsValid()) break;
+
+		auto parentEntity = (CEntityInstance*)g_GetEntityFromIndex(*g_pEntityList,parentHandle.GetEntryIndex());
+		if (!parentEntity) break;
+		if (parentEntity->GetHandle() != parentHandle) break;
+
+		if (!entities.insert(parentEntity).second) break;
+
+		lastEntity = parentEntity;
+		lastHandle = parentHandle;
+	}
+
+	return lastHandle;
 }
 
 typedef	void (__fastcall * org_LookupAttachment_t)(void* This, uint8_t& outIdx, const char* attachmentName);
@@ -424,13 +464,13 @@ void Hook_ClientEntitySystem3(HMODULE clientDll) {
 }
 
 int GetHighestEntityIndex() {
-    return 2048; // Hardcoded for now, because the function we have is the count, not the index and we need to change mirv-script API to support that better.
+    return 0x7FFF; // Hardcoded for now, because the function we have is the count, not the index and we need to change mirv-script API to support that better.
     //return g_pEntityList && g_GetHighestEntityIndex ? g_GetHighestEntityIndex(*g_pEntityList, false) : -1;
 }
 
 struct MirvEntityEntry {
 	int entryIndex;
-	int handle;
+	unsigned int handle;
 	std::string debugName;
 	std::string className;
 	std::string clientClassName;
@@ -517,7 +557,7 @@ CON_COMMAND(mirv_listentities, "List entities.")
 	if (printCount == -1) printCount = entries.size();
 	for (int i = 0; i < printCount; i++) {
 		auto e = entries[i];
-		advancedfx::Message("%i / %i / %s / %s / %s / [ %f , %f , %f , %f , %f , %f ]\n"
+		advancedfx::Message("%i / %u / %s / %s / %s / [ %f , %f , %f , %f , %f , %f ]\n"
 			, e.entryIndex, e.handle
 			, e.debugName.c_str(), e.className.c_str(), e.clientClassName.c_str()
 			, e.origin.x, e.origin.y, e.origin.z 
@@ -585,7 +625,7 @@ extern "C" FFIBool afx_hook_source2_get_entity_ref_is_player_pawn(void * pRef) {
     return FFIBOOL_FALSE;
 }
 
-extern "C" int afx_hook_source2_get_entity_ref_player_pawn_handle(void * pRef) {
+extern "C" unsigned int afx_hook_source2_get_entity_ref_player_pawn_handle(void * pRef) {
     if(auto pInstance = ((CAfxEntityInstanceRef *)pRef)->GetInstance()) {
         return pInstance->GetPlayerPawnHandle().ToInt();
     }
@@ -599,7 +639,7 @@ extern "C" FFIBool afx_hook_source2_get_entity_ref_is_player_controller(void * p
     return FFIBOOL_FALSE;    
 }
 
-extern "C" int afx_hook_source2_get_entity_ref_player_controller_handle(void * pRef) {
+extern "C" unsigned int afx_hook_source2_get_entity_ref_player_controller_handle(void * pRef) {
     if(auto pInstance = ((CAfxEntityInstanceRef *)pRef)->GetInstance()) {
         return pInstance->GetPlayerControllerHandle().ToInt();
     }
@@ -647,14 +687,14 @@ extern "C" void afx_hook_source2_get_entity_ref_render_eye_angles(void * pRef, f
     }    
 }
 
-extern "C" int afx_hook_source2_get_entity_ref_view_entity_handle(void * pRef) {
+extern "C" unsigned int afx_hook_source2_get_entity_ref_view_entity_handle(void * pRef) {
     if(auto pInstance = ((CAfxEntityInstanceRef *)pRef)->GetInstance()) {
        return pInstance->GetViewEntityHandle().ToInt();
     }
     return SOURCESDK_CS2_INVALID_EHANDLE_INDEX;
 }
 
-extern "C" int afx_hook_source2_get_entity_ref_active_weapon_handle(void * pRef) {
+extern "C" unsigned int afx_hook_source2_get_entity_ref_active_weapon_handle(void * pRef) {
     if(auto pInstance = ((CAfxEntityInstanceRef *)pRef)->GetInstance()) {
        return pInstance->GetActiveWeaponHandle().ToInt();
     }
@@ -706,11 +746,25 @@ extern "C" uint8_t afx_hook_source2_get_entity_ref_observer_mode(void * pRef) {
     return 0;
 }
 
-extern "C" int afx_hook_source2_get_entity_ref_observer_target_handle(void * pRef) {
+extern "C" unsigned int afx_hook_source2_get_entity_ref_observer_target_handle(void * pRef) {
     if(auto pInstance = ((CAfxEntityInstanceRef *)pRef)->GetInstance()) {
        return pInstance->GetObserverTarget().ToInt();
     }
     return SOURCESDK_CS2_INVALID_EHANDLE_INDEX;
+}
+
+extern "C" unsigned int afx_hook_source2_get_entity_ref_parent_handle(void * pRef) {
+	if(auto pInstance = ((CAfxEntityInstanceRef *)pRef)->GetInstance()) {
+		return pInstance->GetParentHandle().ToInt();
+	}
+	return SOURCESDK_CS2_INVALID_EHANDLE_INDEX;
+}
+
+extern "C" unsigned int afx_hook_source2_get_entity_ref_root_handle(void * pRef) {
+	if(auto pInstance = ((CAfxEntityInstanceRef *)pRef)->GetInstance()) {
+		return pInstance->GetRootHandle().ToInt();
+	}
+	return SOURCESDK_CS2_INVALID_EHANDLE_INDEX;
 }
 
 extern "C" FFIBool afx_hook_source2_get_entity_ref_attachment(void * pRef, const char* attachmentName, double outPosition[3], double outAngles[4]) {

@@ -6,6 +6,35 @@
 
 <release>
 <name>AfxHookSource</name>
+<version>1.136.0</version>
+<time>2026-11-06T23:30Z</time>
+<changes>
+<change type="updated">Breaking change: mirv_streams ffmpeg options now use {{ for { and }} for } (was { and }). Double \ is no longer turned into single \, so use a single \ now.</change>
+<change type="added">Added {AFX_OUTPUT_FILE} to mirv_streams ffmpeg options, and the default options and afxFfmpeg* presets now use it. {AFX_STREAM_PATH} is now the folder of the output file. See more info on the wiki page</change>
+<change type="added">Added mirv_streams output path templates (#1173): mirv_streams record take, record cam path, record campath path, record startMovieWavPath and settings edit settingsName path. See more info on the wiki page</change>
+<change type="added">Added mirv_streams record screen name to set {STREAM_NAME} for the screen recording (default: screen).</change>
+<change type="added">Added more prores ffmpeg presets, see details on wiki.</change>
+<change type="updated">Changed afxFfmpegProres and afxFfmpegProresAlpha to use -q:v 9. Now it's faster and produce smaller files, but not bitrate compliant with Apple spec. More details on wiki page.</change>
+<change type="fixed">Fixed possible race condition in mirv_streams record startMovieWav when determining the WAV file path (in AfxHookSource, non CS:GO games only).</change>
+<change type="added">Added mirv_streams record agr path, record bvh cam path, record bvh ent path and record voices path (CS:GO). Entity BVH and voices paths require the new {ENTITY_INDEX} variable. More details on wiki page.</change>
+<change type="updated">mirv_streams record bvh cam and record voices now only accept a number as value.</change>
+<change type="fixed">mirv_voice record start without folder now records into the current folder as documented.</change>
+</changes>
+</release>
+
+
+<release>
+<name>AfxHookSource</name>
+<version>1.135.3</version>
+<time>2026-10-24T14:12Z</time>
+<changes>
+<change type="fixed">Fixed mirv_agr recording crash in 32bit tf.exe</change>
+</changes>
+</release>
+
+
+<release>
+<name>AfxHookSource</name>
 <version>1.135.2</version>
 <time>2026-09-12T14:47Z</time>
 <changes>

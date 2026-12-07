@@ -6,6 +6,7 @@
 #include <windows.h>
 
 #include <shared/StringTools.h>
+#include <shared/FileTools.h>
 
 #include <shared/AfxDetours.h>
 
@@ -2907,9 +2908,9 @@ HANDLE WINAPI new_CreateFileW(
 		&& g_AfxStreams.IsRecording()) {
 		std::wstring strFileName(lpFileName);
 		for (auto& c : strFileName) c = std::tolower(c);
-		if (StringEndsWithW(strFileName.c_str(), L"" ADVANCEDFX_STARTMOVIE_WAV_KEY ".wav")) {
-			std::wstring newPath(g_AfxStreams.GetTakeDir());
-			newPath.append(L"\\audio.wav");
+		std::wstring newPath;
+		if (StringEndsWithW(strFileName.c_str(), L"" ADVANCEDFX_STARTMOVIE_WAV_KEY ".wav") && AfxStreams_GetStartMovieWavPath(newPath)) {
+			if (OPEN_EXISTING != dwCreationDisposition && TRUNCATE_EXISTING != dwCreationDisposition) CreateParentPath(newPath.c_str());
 			return g_Import_filesystem_stdio_KERNEL32_CreateFileW.TrueFunc(newPath.c_str(), dwDesiredAccess, dwShareMode, lpSecurityAttributes, dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
 		}
 	}
@@ -2929,9 +2930,9 @@ HANDLE WINAPI new_CreateFileA(
 		&& g_AfxStreams.IsRecording()) {
 		std::string strFileName(lpFileName);
 		for (auto& c : strFileName) c = std::tolower(c);
-		if (StringEndsWith(strFileName.c_str(),"" ADVANCEDFX_STARTMOVIE_WAV_KEY ".wav")) {
-			std::wstring newPath(g_AfxStreams.GetTakeDir());
-			newPath.append(L"\\audio.wav");
+		std::wstring newPath;
+		if (StringEndsWith(strFileName.c_str(),"" ADVANCEDFX_STARTMOVIE_WAV_KEY ".wav") && AfxStreams_GetStartMovieWavPath(newPath)) {
+			if (OPEN_EXISTING != dwCreationDisposition && TRUNCATE_EXISTING != dwCreationDisposition) CreateParentPath(newPath.c_str());
 			return CreateFileW(newPath.c_str(), dwDesiredAccess, dwShareMode, lpSecurityAttributes, dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
 		}
 	}
@@ -3476,6 +3477,15 @@ HMODULE WINAPI new_LoadLibraryExA(LPCSTR lpLibFileName, HANDLE hFile, DWORD dwFl
 	return hRet;
 }
 
+// i.e. called by Black Mesa bms.exe (since ~2025):
+HMODULE WINAPI new_LoadLibraryW( LPCWSTR  lpLibFileName ) {
+	HMODULE hRet = LoadLibraryW(lpLibFileName);
+
+	LibraryHooksW(hRet, lpLibFileName);
+
+	return hRet;
+}
+
 // i.e. called by CS:GO since 5/4/2017:
 HMODULE WINAPI new_LoadLibraryExW(LPCWSTR lpLibFileName, HANDLE hFile, DWORD dwFlags) {
 	HMODULE hRet = LoadLibraryExW(lpLibFileName, hFile, dwFlags);
@@ -3487,11 +3497,13 @@ HMODULE WINAPI new_LoadLibraryExW(LPCWSTR lpLibFileName, HANDLE hFile, DWORD dwF
 
 CAfxImportFuncHook<HMODULE(WINAPI*)(LPCSTR)> g_Import_PROCESS_KERNEL32_LoadLibraryA("LoadLibraryA", &new_LoadLibraryA);
 CAfxImportFuncHook<HMODULE(WINAPI*)(LPCSTR, HANDLE, DWORD)> g_Import_PROCESS_KERNEL32_LoadLibraryExA("LoadLibraryExA", &new_LoadLibraryExA);
+CAfxImportFuncHook<HMODULE(WINAPI*)(LPCWSTR)> g_Import_PROCESS_KERNEL32_LoadLibraryW("LoadLibraryW", &new_LoadLibraryW);
 CAfxImportFuncHook<HMODULE(WINAPI*)(LPCWSTR, HANDLE, DWORD)> g_Import_PROCESS_KERNEL32_LoadLibraryExW("LoadLibraryExW", &new_LoadLibraryExW);
 
 CAfxImportDllHook g_Import_PROCESS_KERNEL32("KERNEL32.dll", CAfxImportDllHooks({
 	&g_Import_PROCESS_KERNEL32_LoadLibraryA
 	, &g_Import_PROCESS_KERNEL32_LoadLibraryExA
+	, &g_Import_PROCESS_KERNEL32_LoadLibraryW
 	, &g_Import_PROCESS_KERNEL32_LoadLibraryExW }));
 
 CAfxImportsHook g_Import_PROCESS(CAfxImportsHooks({
@@ -3534,7 +3546,12 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpReserved)
 
 			g_Import_PROCESS.Apply(GetModuleHandle(NULL));
 
-			if (!(g_Import_PROCESS_KERNEL32_LoadLibraryA.TrueFunc || g_Import_PROCESS_KERNEL32_LoadLibraryExA.TrueFunc || g_Import_PROCESS_KERNEL32_LoadLibraryExW.TrueFunc))
+			if (!(
+				g_Import_PROCESS_KERNEL32_LoadLibraryA.TrueFunc
+				|| g_Import_PROCESS_KERNEL32_LoadLibraryExA.TrueFunc
+				|| g_Import_PROCESS_KERNEL32_LoadLibraryW.TrueFunc
+				|| g_Import_PROCESS_KERNEL32_LoadLibraryExW.TrueFunc
+			))
 				ErrorBox();
 
 			//
