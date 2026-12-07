@@ -36,18 +36,15 @@ namespace {
 		if (g_DemoClockEnabled) {
 			auto demo = g_pEngineToClient ? g_pEngineToClient->GetDemoFile() : nullptr;
 			if (demo && demo->IsPlayingDemo() && ((!recording && demo->IsDemoPaused()) || (recording && recordStart > 0.0f))) {
-				// Normalize paused seeks and the first recording frame, not subsequent
-				// playback or recording frames.
-				// Field provenance and layout checks are in Addresses_InitEngine2Dll.
-				auto data = static_cast<unsigned char *>(self);
-				auto & remainder = *reinterpret_cast<double *>(data + 0xf0);
-				const float interval = *reinterpret_cast<float *>(data + 0x140);
-				const int mode = *reinterpret_cast<int *>(data + 0x160);
-				if (interval == 1.0f / 64.0f && (mode == 0 || mode == 3)
+				// Normalize paused seeks and the first recording frame, not subsequent playback or recording frames.
+				auto data = (u_char*)(self);
+				auto & remainder = *(double*)(data + AFXADDR_GET(cs2_engine_AdvanceTime_remainder_offset));
+				const auto interval = *(float*)(data + AFXADDR_GET(cs2_engine_AdvanceTime_tick_interval_offset));
+				const auto mode = *(int*)(data + AFXADDR_GET(cs2_engine_AdvanceTime_mode_offset));
+				if (interval == g_MirvTime.interval_per_tick_get() && (mode == 0 || mode == 3)
 					&& std::isfinite(remainder) && 0.0 <= remainder && remainder < interval) {
 					if (recording) {
-						// RecordStart changed host_framerate after the engine cached it.
-						*reinterpret_cast<float *>(data + 0x14c) = recordStart;
+						*(float*)(data + AFXADDR_GET(cs2_engine_AdvanceTime_host_framerate_offset_offset)) = recordStart;
 					}
 					remainder = 0.0;
 				}
@@ -55,47 +52,38 @@ namespace {
 		}
 		g_OriginalAdvanceTime(self, now, elapsed, delta, output);
 	}
-
-	bool InstallDemoClockHook() {
-		if (g_OriginalAdvanceTime) return true;
-		if (!AFXADDR_GET(cs2_engine_AdvanceTime)) return false;
-		g_OriginalAdvanceTime = reinterpret_cast<AdvanceTime_t>(AFXADDR_GET(cs2_engine_AdvanceTime));
-		LONG error = DetourTransactionBegin();
-		if (NO_ERROR == error) {
-			error = DetourUpdateThread(GetCurrentThread());
-			if (NO_ERROR == error) error = DetourAttach(&(PVOID&)g_OriginalAdvanceTime, New_AdvanceTime);
-			if (NO_ERROR == error) error = DetourTransactionCommit();
-			else DetourTransactionAbort();
-		}
-		if (NO_ERROR != error) g_OriginalAdvanceTime = nullptr;
-		return NO_ERROR == error;
-	}
-
-	void SetDemoClockEnabled(bool enabled) {
-		if (enabled && !InstallDemoClockHook()) {
-			g_DemoClockEnabled = false;
-			advancedfx::Warning("mirv_fix demoClock: clock hook unavailable; not enabled.\n");
-			return;
-		}
-		g_DemoClockEnabled = enabled;
-	}
 }
 
 void MirvFix_InitEngine2() {
-	SetDemoClockEnabled(true);
+	if (!AFXADDR_GET(cs2_engine_AdvanceTime)) return;
+	g_OriginalAdvanceTime = (AdvanceTime_t)(AFXADDR_GET(cs2_engine_AdvanceTime));
+
+	DetourTransactionBegin();
+	DetourUpdateThread(GetCurrentThread());
+	DetourAttach(&(PVOID&)g_OriginalAdvanceTime, New_AdvanceTime);
+
+	if(NO_ERROR != DetourTransactionCommit()) {
+		g_OriginalAdvanceTime = nullptr;
+		ErrorBox("Failed to detour g_OriginalAdvanceTime function.");
+		return;
+	}
+
+	g_DemoClockEnabled = true;
 }
 
 bool MirvFix_QueueRecordStart(float hostFramerate, std::function<void()> start) {
-	if (!g_DemoClockEnabled || !std::isfinite(hostFramerate) || hostFramerate <= 0.0f) return false;
+	if (!g_DemoClockEnabled || !g_OriginalAdvanceTime || hostFramerate <= 0.0f) return false;
+
 	if (g_DemoClockStarting) {
 		// The queued callback re-enters RecordStart with its current settings.
 		g_DemoClockRecordStart = hostFramerate;
 		return false;
 	}
-	if (!g_OriginalAdvanceTime) return false;
+
 	auto demo = g_pEngineToClient ? g_pEngineToClient->GetDemoFile() : nullptr;
 	if (!demo || !demo->IsPlayingDemo() || demo->IsDemoPaused()) return false;
 	g_DemoClockPendingStart = std::move(start);
+
 	return true;
 }
 
@@ -188,10 +176,14 @@ CON_COMMAND(mirv_fix, "Various fixes")
 	{
 		auto arg1 = args->ArgV(1);
 		if (0 == _stricmp("demoClock", arg1)) {
-			if (3 == argc && (!strcmp("0", args->ArgV(2)) || !strcmp("1", args->ArgV(2))))
-				SetDemoClockEnabled(!strcmp("1", args->ArgV(2)));
-			else advancedfx::Message("%s demoClock 0|1 - Normalize the demo clock on pause and recording start (default: 1).\n", arg0);
-			advancedfx::Message("mirv_fix demoClock: %d\n", g_DemoClockEnabled ? 1 : 0);
+			if (3 <= argc) {
+				g_DemoClockEnabled = 0 != atoi(args->ArgV(2));
+				return;
+			}
+			advancedfx::Message(
+				"%s demoClock 0|1 - Normalize the demo clock on pause and recording start (default: 1).\n"
+				"Current value: %d\n"
+				, arg0, g_DemoClockEnabled ? 1 : 0);
 			return;
 		}
 		if (0 == _stricmp("time", arg1))

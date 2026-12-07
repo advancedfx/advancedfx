@@ -9,7 +9,6 @@ using namespace Afx::BinUtils;
 
 AFXADDR_DEF(cs2_engine_HostStateRequest_Start)
 AFXADDR_DEF(cs2_engine_CRenderService_OnClientOutput);
-AFXADDR_DEF(cs2_engine_AdvanceTime);
 
 AFXADDR_DEF(cs2_SceneSystem_WaitForRenderingToComplete_vtable_idx);
 AFXADDR_DEF(cs2_SceneSystem_FrameUpdate_vtable_idx);
@@ -18,6 +17,12 @@ AFXADDR_DEF(cs2_deathmsg_lifetime_offset)
 AFXADDR_DEF(cs2_deathmsg_lifetimemod_offset)
 
 AFXADDR_DEF(cs2_client_RenderInitScopeOverlay)
+
+AFXADDR_DEF(cs2_engine_AdvanceTime);
+AFXADDR_DEF(cs2_engine_AdvanceTime_remainder_offset)
+AFXADDR_DEF(cs2_engine_AdvanceTime_tick_interval_offset)
+AFXADDR_DEF(cs2_engine_AdvanceTime_host_framerate_offset_offset)
+AFXADDR_DEF(cs2_engine_AdvanceTime_mode_offset)
 
 void Addresses_InitEngine2Dll(AfxAddr engine2Dll)
 {
@@ -31,38 +36,51 @@ void Addresses_InitEngine2Dll(AfxAddr engine2Dll)
 		else ErrorBox(MkErrStr(__FILE__, __LINE__));
 	}
 
-	// Optional demo clock fix. Besides the entry point, verify the field layout
-	// used by MirvFix.cpp. The function references "AdvanceTime ticks this frame".
-	// Leave unavailable on a missing/ambiguous signature; do not interrupt startup.
 	{
-		const char * signature = "48 8b c4 f2 0f 11 50 18 f2 0f 11 48 10 55 57 41 ?? 41 57 48 8d a8 18 ff ff ff 48 81 ec c8 01 00 00";
-		MemRange result = FindPatternString(textRange, signature);
-		if (!result.IsEmpty() && result.Start + 0x250 <= textRange.End
-			&& FindPatternString(MemRange(result.End, textRange.End), signature).IsEmpty()) {
-			MemRange body(result.Start, result.Start + 0x250);
-			// In AdvanceTime, look for the simulation clock calculation:
-			// double remainder (this+0xf0) += elapsed; divide by float tick interval
-			// (this+0x140), consume whole ticks, then store the fractional remainder.
-			// These are engine2.dll object fields, not schema offsets.
-			MemRange remainder = FindPatternString(body,
-				"f3 0f 10 9f 40 01 00 00 48 8d 9f f0 00 00 00 f2 0f 10 13 f2 41 0f 58 ?? 0f 5a cb 89 73 08 f2 0f 11 13");
-			// The adjacent mode dispatch reads this+0x160. Find its setup function
-			// via the "CQ disabled, re-syncing" log string: it writes 0 when CQ is
-			// disabled, 1/2 for CQ send modes, and 3 when the global demo file is
-			// the CDemoPlayer instance and its IsPlayingDemo flag is set. Modes 0
-			// and 3 share this simulation path; the original enum name is unknown.
-			MemRange mode = FindPatternString(body,
-				"8b 8f 60 01 00 00 85 c9 0f 84 ?? ?? ?? ?? 41 2b ?? 74 09 41 3b ?? 0f 85");
-			// The frame-time helper reads cached host_framerate at 0x14c.
-			MemRange frameTimeCall = FindPatternString(body,
-				"0f 28 cb e8 ?? ?? ?? ?? f2 41 0f 10 ??");
-			if (!remainder.IsEmpty() && !mode.IsEmpty() && !frameTimeCall.IsEmpty()) {
-				AfxAddr frameTime = frameTimeCall.Start + 8 + *reinterpret_cast<const int32_t *>(frameTimeCall.Start + 4);
-				if (textRange.Start <= frameTime && frameTime <= textRange.End - 0x180
-					&& !FindPatternString(MemRange(frameTime, frameTime + 0x180), "f3 0f 10 8f 4c 01 00 00").IsEmpty())
-					AFXADDR_SET(cs2_engine_AdvanceTime, result.Start);
+		// if ((*(char *)(pdVar6 + 4) == '\0') && (*(char *)(param_1 + 299) == '\0')) {
+		// if ((*(longlong *)(param_1 + 0x130) == 0) || (DAT_18072fd70 == '\0')) {
+		//   pdVar15 = (double *)(param_1 + 0xf0); // cs2_engine_AdvanceTime_remainder_offset
+		//   dVar17 = *pdVar15 + *pdVar6;
+		//   dVar22 = (double)*(float *)(param_1 + 0x140); // cs2_engine_AdvanceTime_tick_interval_offset
+		//   ..............
+		//   iVar11 = *(int *)(param_1 + 0x160); // cs2_engine_AdvanceTime_mode_offset
+		//   if ((iVar11 == 0) || ((iVar11 != 1 && (iVar11 != 2)))) {
+		//     *(double *)(param_1 + 0x100) = *pdVar15;
+		//     *(undefined8 *)(param_1 + 0x108) = *(undefined8 *)(param_1 + 0xf8);
+		//     if (*(char *)(DAT_1809b15f8 + 0x58) != '\0') {
+		//       Msg("%g (%g): AdvanceTime ticks this frame %d, sim remain: %g\n",param_3,param_4,
+		//           *(undefined4 *)(param_1 + 0xf8),dVar17);
+		//     }
+		//     bVar5 = true;
+		//   }
+		MemRange result = FindPatternString(textRange, "48 8B C4 F2 0F 11 50 18 F2 0F 11 48 10 55 57 41 55 41 57");
+		if (!result.IsEmpty() && textRange.End - result.Start >= 0x400) {
+			MemRange body(result.Start, result.Start + 0x400);
+
+			MemRange match1 = FindPatternString(body, "F3 0F 10 9F ?? ?? ?? ?? 48 8D 9F ?? ?? ?? ?? F2 0F 10 13");
+			if (!match1.IsEmpty()) {
+				AFXADDR_SET(cs2_engine_AdvanceTime_tick_interval_offset, *(int32_t*)(match1.Start + 4));
+				AFXADDR_SET(cs2_engine_AdvanceTime_remainder_offset, *(int32_t*)(match1.Start + 11));
 			}
+			else ErrorBox(MkErrStr(__FILE__, __LINE__));
+
+			MemRange match2 = FindPatternString(body, "8B 8F ?? ?? ?? ?? 85 C9 0F 84 ?? ?? ?? ?? 41 2B CD");
+			if (!match2.IsEmpty()) {
+				AFXADDR_SET(cs2_engine_AdvanceTime_mode_offset, *(int32_t*)(match2.Start + 2));
+			}
+			else ErrorBox(MkErrStr(__FILE__, __LINE__));
 		}
+		else ErrorBox(MkErrStr(__FILE__, __LINE__));
+
+		// Inside first function call in function above
+		MemRange result2 = FindPatternString(textRange, "F3 0F 10 8F ?? ?? ?? ?? 48 89 AC 24 ?? ?? ?? ?? 44 0F 4E F0 41 0F 2E C8");
+		if (!result.IsEmpty() && !result2.IsEmpty() 
+			&& AFXADDR_GET(cs2_engine_AdvanceTime_tick_interval_offset) && AFXADDR_GET(cs2_engine_AdvanceTime_remainder_offset)
+			&& AFXADDR_GET(cs2_engine_AdvanceTime_mode_offset)) {
+			AFXADDR_SET(cs2_engine_AdvanceTime_host_framerate_offset_offset, *(int32_t*)(result2.Start + 4));
+			AFXADDR_SET(cs2_engine_AdvanceTime, result.Start);
+		}
+		else ErrorBox(MkErrStr(__FILE__, __LINE__));
 	}
 
     /*  cs2_engine_HostStateRequest_Start
