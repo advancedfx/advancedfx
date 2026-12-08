@@ -460,6 +460,14 @@ code
 
 https://github.com/kaputlog
 
+#### Joshua "JimmyHimself" Hohenadel
+
+2026-09-26 - 2026-09-26
+
+code
+
+https://github.com/jhohen217
+
 #### Co1Swet
 
 2026-11-06 - 2026-11-07
