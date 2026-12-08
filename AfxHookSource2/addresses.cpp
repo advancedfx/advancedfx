@@ -166,6 +166,12 @@ AFXADDR_DEF_INVALID(cs2_panorama_CStylePropertyBackgroundColor_m_Color_offset)
 AFXADDR_DEF_INVALID(cs2_panorama_CStylePropertyBorder_m_rgColor_offset)
 AFXADDR_DEF_INVALID(cs2_panorama_CStylePropertyWashColor_m_Color_offset)
 
+AFXADDR_DEF(cs2_engine_AdvanceTime)
+AFXADDR_DEF(cs2_engine_AdvanceTime_remainder_offset)
+AFXADDR_DEF(cs2_engine_AdvanceTime_tick_interval_offset)
+AFXADDR_DEF(cs2_engine_AdvanceTime_host_framerate_offset_offset)
+AFXADDR_DEF(cs2_engine_AdvanceTime_mode_offset)
+
 namespace {
 
 MemRange GetTextRange(AfxAddr dll) {
@@ -241,6 +247,55 @@ void Addresses_InitEngine2Dll(AfxAddr engine2Dll)
 {
 	MemRange textRange = GetTextRange(engine2Dll);
 	CMissingAddrs missing("engine2.dll");
+
+	{
+		// if ((*(char *)(pdVar6 + 4) == '\0') && (*(char *)(param_1 + 299) == '\0')) {
+		// if ((*(longlong *)(param_1 + 0x130) == 0) || (DAT_18072fd70 == '\0')) {
+		//   pdVar15 = (double *)(param_1 + 0xf0); // cs2_engine_AdvanceTime_remainder_offset
+		//   dVar17 = *pdVar15 + *pdVar6;
+		//   dVar22 = (double)*(float *)(param_1 + 0x140); // cs2_engine_AdvanceTime_tick_interval_offset
+		//   ..............
+		//   iVar11 = *(int *)(param_1 + 0x160); // cs2_engine_AdvanceTime_mode_offset
+		//   if ((iVar11 == 0) || ((iVar11 != 1 && (iVar11 != 2)))) {
+		//     *(double *)(param_1 + 0x100) = *pdVar15;
+		//     *(undefined8 *)(param_1 + 0x108) = *(undefined8 *)(param_1 + 0xf8);
+		//     if (*(char *)(DAT_1809b15f8 + 0x58) != '\0') {
+		//       Msg("%g (%g): AdvanceTime ticks this frame %d, sim remain: %g\n",param_3,param_4,
+		//           *(undefined4 *)(param_1 + 0xf8),dVar17);
+		//     }
+		//     bVar5 = true;
+		//   }
+		MemRange result = FindPatternString(textRange, "48 8B C4 F2 0F 11 50 18 F2 0F 11 48 10 55 57 41 55 41 57");
+		if (!result.IsEmpty() && textRange.End - result.Start >= 0x400) {
+			MemRange body(result.Start, result.Start + 0x400);
+
+			MemRange match1 = FindPatternString(body, "F3 0F 10 9F ?? ?? ?? ?? 48 8D 9F ?? ?? ?? ?? F2 0F 10 13");
+			if (!match1.IsEmpty()) {
+				AFXADDR_SET(cs2_engine_AdvanceTime_tick_interval_offset, *(int32_t*)(match1.Start + 4));
+				AFXADDR_SET(cs2_engine_AdvanceTime_remainder_offset, *(int32_t*)(match1.Start + 11));
+			}
+
+			MemRange match2 = FindPatternString(body, "8B 8F ?? ?? ?? ?? 85 C9 0F 84 ?? ?? ?? ?? 41 2B CD");
+			if (!match2.IsEmpty()) {
+				AFXADDR_SET(cs2_engine_AdvanceTime_mode_offset, *(int32_t*)(match2.Start + 2));
+			}
+		}
+
+		// Inside first function call in function above
+		MemRange result2 = FindPatternString(textRange, "F3 0F 10 8F ?? ?? ?? ?? 48 89 AC 24 ?? ?? ?? ?? 44 0F 4E F0 41 0F 2E C8");
+		if (!result.IsEmpty() && !result2.IsEmpty() 
+			&& AFXADDR_GET(cs2_engine_AdvanceTime_tick_interval_offset) && AFXADDR_GET(cs2_engine_AdvanceTime_remainder_offset)
+			&& AFXADDR_GET(cs2_engine_AdvanceTime_mode_offset)) {
+			AFXADDR_SET(cs2_engine_AdvanceTime_host_framerate_offset_offset, *(int32_t*)(result2.Start + 4));
+			AFXADDR_SET(cs2_engine_AdvanceTime, result.Start);
+		} else {
+			ADDR_MISSING(cs2_engine_AdvanceTime)
+			ADDR_MISSING(cs2_engine_AdvanceTime_host_framerate_offset_offset)
+			ADDR_MISSING(cs2_engine_AdvanceTime_mode_offset)
+			ADDR_MISSING(cs2_engine_AdvanceTime_remainder_offset)
+			ADDR_MISSING(cs2_engine_AdvanceTime_tick_interval_offset)
+		}
+	}
 
     /*  cs2_engine_HostStateRequest_Start
         The function in question references this string: "HostStateRequest::Start(HSR_QUIT)\n"

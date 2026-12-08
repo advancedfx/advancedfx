@@ -5752,14 +5752,16 @@ void CAfxStreams::RecordStart(bool bPreview)
 
     m_AutoForceFullReSmoke = false;
     m_CompositeSmoke = false;
-
     
     if(!bPreview) {
-        advancedfx::Message("Starting recording ... \n");
 
 		SOURCESDK::CS2::Cvar_s * handle_host_framerate = SOURCESDK::CS2::g_pCVar->GetCvar(SOURCESDK::CS2::g_pCVar->FindConVar("host_framerate", false).Get());
 
 		float host_framerate = m_OverrideFps ? m_OverrideFpsValue : (handle_host_framerate != nullptr ? handle_host_framerate->m_Value.m_flValue : 0);
+      
+    if (MirvFix_QueueRecordStart(host_framerate, [this]() { RecordStart(false); })) return;
+      
+    advancedfx::Message("Starting recording ... \n");
 
 		double frameTime;
 		if (1.0 <= host_framerate) {
@@ -5910,6 +5912,7 @@ void AfxHookSourceRs_Engine_OnRecordEnd();
 void CAfxStreams::RecordEnd(bool bPreview)
 {
     if(!bPreview) {
+        MirvFix_OnRecordEnd();
         if(m_Recording)
         {
             AfxHookSourceRs_Engine_OnRecordEnd();
