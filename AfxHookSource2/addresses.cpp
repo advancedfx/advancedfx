@@ -190,6 +190,10 @@ AfxAddr ResolveRel32(AfxAddr addr, size_t dispOfs, size_t instrEndOfs) {
 	return addr + instrEndOfs + *(int32_t*)(addr + dispOfs);
 }
 
+AfxAddr ResolveVtableIdx32(AfxAddr addr, size_t dispOfs) {
+	return *(uint32_t*)(addr + dispOfs) / sizeof(void*);
+}
+
 /// <returns>Function at index of the vtable of mangledClass or 0 if the vtable is not found.</returns>
 AfxAddr FindVtableFn(AfxAddr dll, char const * mangledClass, size_t index) {
 	if (void ** vtable = (void **)FindClassVtable((HMODULE)dll, mangledClass, 0, 0))
@@ -678,7 +682,7 @@ LAB_1809a7de1
        1809bfa00 48 85 c0        TEST       RAX,RAX
 	*/
 	if (AfxAddr addr = FindPattern(textRange, "48 8b 4f 08 4c 8d 05 ?? ?? ?? ?? 0f b7 12 48 8b 01 ff 90 ?? ?? ?? ?? 48 8b f0 48 85 c0"))
-		AFXADDR_SET(cs2_client_CUIPanel_GetAttributeString_vtable_idx, *(int32_t*)(addr + 19) / sizeof(void*));
+		AFXADDR_SET(cs2_client_CUIPanel_GetAttributeString_vtable_idx, ResolveVtableIdx32(addr, 19));
 	else ADDR_MISSING(cs2_client_CUIPanel_GetAttributeString_vtable_idx);
 
 	/*
@@ -695,12 +699,12 @@ LAB_1809a7de1
                  ff ff
 	*/
 	if (AfxAddr addr = FindPattern(textRange, "48 8b 4f 08 4c 8d 05 ?? ?? ?? ?? 0f b7 13 48 8b 01 ff 90 ?? ?? ?? ?? b0 01 e9 ?? ?? ?? ??"))
-		AFXADDR_SET(cs2_client_CUIPanel_SetAttributeString_vtable_idx, *(int32_t*)(addr + 19) / sizeof(void*));
+		AFXADDR_SET(cs2_client_CUIPanel_SetAttributeString_vtable_idx, ResolveVtableIdx32(addr, 19));
 	else ADDR_MISSING(cs2_client_CUIPanel_SetAttributeString_vtable_idx);
 
 	// "Can\'t call Panorama Symbol constructor outside panorama.dll until UIEngine is i nitialized! Symbol: %s"
 	if (AfxAddr addr = FindPattern(textRange, "48 8B 01 4C 8B C3 BA ?? ?? ?? ?? FF 90 ?? ?? ?? ?? 48 8B 5C 24 ?? 66 89 07"))
-		AFXADDR_SET(cs2_client_CUIEngine_MakeSymbol_vtable_idx, *(int32_t*)(addr + 13) / sizeof(void*));
+		AFXADDR_SET(cs2_client_CUIEngine_MakeSymbol_vtable_idx, ResolveVtableIdx32(addr, 13));
 	else ADDR_MISSING(cs2_client_CUIEngine_MakeSymbol_vtable_idx);
 
 	// function has "file://{resources}/layout/hud/hud.xml" string and also references CCSGO_Hud vftable

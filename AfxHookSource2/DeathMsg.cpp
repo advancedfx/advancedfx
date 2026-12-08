@@ -113,7 +113,7 @@ struct CUIPanel {
 	bool setOpacity(float value) {
 		if (nullptr == g_CPanelStyleSetStyleProperty) return false;
 
-		auto style = (u_char*)(this + AFXADDR_GET(cs2_client_CUIPanel_m_PanelStyle_offset));
+		auto style = (u_char*)(this + CS2::PanoramaUIPanel::panelStyle());
 
 		StylePropertyOpacity styleProp;
 		if (!makeOpacityProperty(&styleProp, value)) return false;
@@ -504,7 +504,7 @@ struct myPanoramaWrapper {
 		const auto visibleNotices = findChildInLayoutFile(hudDeathNotice, "VisibleNotices");
 		if (!visibleNotices) return nullptr;
 
-		auto deathnotices = visibleNotices + AFXADDR_GET(cs2_client_CUIPanel_m_vecChildren_offset);
+		auto deathnotices = visibleNotices + CS2::PanoramaUIPanel::children();
 
 		return deathnotices;
 	};
@@ -556,7 +556,7 @@ struct myPanoramaWrapper {
 			}
 		} 
 
-		auto parentPanelId = *(char**)(parentPanel + AFXADDR_GET(cs2_client_CUIPanel_m_pchID_offset));
+		auto parentPanelId = *(char**)(parentPanel + CS2::PanoramaUIPanel::panelId());
 		auto parentPanel2D = *(CPanel2D**)(parentPanel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
 
 		advancedfx::Message("ClientClass / PanelId:\n");
@@ -565,7 +565,7 @@ struct myPanoramaWrapper {
 		else 
 			advancedfx::Message("%s / %s\n", "null", parentPanelId);
 
-		const auto children = parentPanel + AFXADDR_GET(cs2_client_CUIPanel_m_vecChildren_offset);
+		const auto children = parentPanel + CS2::PanoramaUIPanel::children();
 		if (!children) {
 			advancedfx::Warning("No children found.\n");
 			return;
@@ -573,7 +573,7 @@ struct myPanoramaWrapper {
 
 		for (int i = 0; i < *(int*)children; ++i) {
 			const auto panel = ((u_char***)children)[1][i];
-			const auto panelId = *(char**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pchID_offset));
+			const auto panelId = *(char**)(panel + CS2::PanoramaUIPanel::panelId());
 			auto panel2D = *(CPanel2D**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
 
 			if (!panelId && !panel2D) continue;
@@ -590,7 +590,7 @@ struct myPanoramaWrapper {
 		std::vector<u_char*> res;
 		if (!parentPanel) return res;
 
-		const auto children = parentPanel + AFXADDR_GET(cs2_client_CUIPanel_m_vecChildren_offset);
+		const auto children = parentPanel + CS2::PanoramaUIPanel::children();
 		if (!children) return res;
 
 		for (int i = 0; i < *(int*)children; ++i) {
@@ -607,7 +607,7 @@ struct myPanoramaWrapper {
 
 		for (int i = 0; i < *(int*)children; ++i) {
 			const auto panel = ((u_char***)children)[1][i];
-			const auto panelFlags = (u_char)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_Flags_offset));
+			const auto panelFlags = (u_char)(panel + CS2::PanoramaUIPanel::panelFlags());
 			if ((panelFlags & CS2::PanoramaUIPanel::k_EPanelFlag_HasOwnLayoutFile) == 0) {
 				auto found = findChildrenInLayoutFileByClassName(panel, classNameToFind);
 				if (!found.empty()) {
@@ -624,12 +624,12 @@ struct myPanoramaWrapper {
 	u_char* findChildInLayoutFile(u_char* parentPanel, const char* idToFind){
 		if (!parentPanel) return nullptr;
 
-		const auto children = parentPanel + AFXADDR_GET(cs2_client_CUIPanel_m_vecChildren_offset);
+		const auto children = parentPanel + CS2::PanoramaUIPanel::children();
 		if (!children) return nullptr;
 
 		for (int i = 0; i < *(int*)children; ++i) {
 			const auto panel = ((u_char***)children)[1][i];
-			const auto panelId = *(char**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pchID_offset));
+			const auto panelId = *(char**)(panel + CS2::PanoramaUIPanel::panelId());
 			if (!panelId) continue;
 			if (strcmp(panelId, idToFind) == 0) {
 				return panel;
@@ -638,7 +638,7 @@ struct myPanoramaWrapper {
 
 		for (int i = 0; i < *(int*)children; ++i) {
 			const auto panel = ((u_char***)children)[1][i];
-			const auto panelFlags = (u_char)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_Flags_offset));
+			const auto panelFlags = (u_char)(panel + CS2::PanoramaUIPanel::panelFlags());
 			if ((panelFlags & CS2::PanoramaUIPanel::k_EPanelFlag_HasOwnLayoutFile) == 0) {
 				if (const auto found = findChildInLayoutFile(panel, idToFind)) {
 					return found;

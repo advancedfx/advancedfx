@@ -76,6 +76,15 @@ bool g_bCompositeSmoke = false;
 bool g_bExpectPresent = false;
 ID3D11RenderTargetView* g_BeforeUiRT = nullptr;
 
+typedef void(__fastcall* SoftwareCommandList_QueueCallback_t)(void* pCommandList, void* pCallback);
+
+SoftwareCommandList_QueueCallback_t Get_SoftwareCommandList_QueueCallback(void* pCommandList) {
+    AfxAddr idx = AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx);
+    if (!pCommandList || idx == AFXADDR_INVALID) return nullptr;
+
+    return (SoftwareCommandList_QueueCallback_t)(*(void***)pCommandList)[idx];
+}
+
 void GetViewportSize(ID3D11DeviceContext * pContext, UINT & outWidth, UINT & outHeight) {
     D3D11_VIEWPORT viewPort = {};
     UINT numViewPorts = 1;
@@ -2645,9 +2654,10 @@ private:
 
 bool BlockColorDepth(void* pCRenderContextDx11_SoftwareCommandList, bool bColor, bool bDepth) {
     if (pCRenderContextDx11_SoftwareCommandList) {
-        auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-        fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBlockBuffers(bColor, bDepth));
-        return true;
+		if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+			fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBlockBuffers(bColor, bDepth));
+			return true;
+		}
     }
     return false;
 }
@@ -3226,11 +3236,12 @@ unsigned char * __fastcall New_SceneSystem_CreateRenderContextPtr1(unsigned char
 		//   }
 
         if (void* pCRenderContextDx11_SoftwareCommandList = *(void**)param_1) {
-            auto fnQueueCallback = (void(__fastcall*)(void* pCRenderConStextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-            va_list args;
-            va_start(args, fmt);
-            fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CRenderSystemConsolePrint(1, saveFmt,args));
-            va_end(args);
+			if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+				va_list args;
+				va_start(args, fmt);
+				fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CRenderSystemConsolePrint(1, saveFmt,args));
+				va_end(args);
+			}
         }
     }
 
@@ -3242,20 +3253,23 @@ unsigned char * __fastcall New_SceneSystem_CreateRenderContextPtr1(unsigned char
         if(pszArg0 && 0 == strcmp("Player 0",pszArg0) && pszArg1) {
             if (0 == strcmp("Clear Color Depth Stencil", pszArg1)) {
                 if (void* pCRenderContextDx11_SoftwareCommandList = *(void**)param_1) {
-                    auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-                    fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforeClear());
+					if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+						fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforeClear());
+					}
                 }
             }
             else if (0 == strcmp("ClearSmokeTargets (4)", pszArg1)) {
                 if (void* pCRenderContextDx11_SoftwareCommandList = *(void**)param_1) {
-                    auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-                    fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforeMaybeDrawSmoke());
+					if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+						fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforeMaybeDrawSmoke());
+					}
                 }
             }
             else if (0 == strcmp("ClearSmokeTargets", pszArg1)) {
                 if (void* pCRenderContextDx11_SoftwareCommandList = *(void**)param_1) {
-                    auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-                    fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackAfterMaybeSmokeDrawn());
+					if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+						fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackAfterMaybeSmokeDrawn());
+					}
                 }
             }
         }
@@ -3266,8 +3280,9 @@ unsigned char * __fastcall New_SceneSystem_CreateRenderContextPtr1(unsigned char
         const char * pszArg0 = va_arg(args, const char *);
         if(pszArg0 && 0 == strcmp("CSGOHud",pszArg0)) {
             if (void* pCRenderContextDx11_SoftwareCommandList = *(void**)param_1) {
-                auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-                fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforeCSGOHud());
+				if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+					fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforeCSGOHud());
+				}
             }
         }
     }
@@ -3275,13 +3290,15 @@ unsigned char * __fastcall New_SceneSystem_CreateRenderContextPtr1(unsigned char
 }
 
 void QueueCallbackBeforePostProcessing(void* pCRenderContextDx11_SoftwareCommandList) {
-    auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-    fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforePostProcessing());
+	if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+		fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforePostProcessing());
+	}
 }
 
 void QueueCallbackAfterPostProcessing(void* pCRenderContextDx11_SoftwareCommandList) {
-    auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-    fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackAfterPostProcessing());
+	if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+		fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackAfterPostProcessing());
+	}
 }
 
 class CAfxRenderCallbackBeforePanoramaEngineConsole : public IRenderThreadCallback
@@ -3300,8 +3317,9 @@ public:
 };
 
 void QueueCallbackBeforePanoramaEngineConsole(void* pCRenderContextDx11_SoftwareCommandList) {
-    auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-    fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforePanoramaEngineConsole());
+	if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+		fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackBeforePanoramaEngineConsole());
+	}
 }
 
 typedef unsigned char* (__fastcall* SceneSystem_CreateRenderContextPtr2_t)(unsigned char* param_1, unsigned char param_2, void* pDevice, const char * fmt, ...);
@@ -3313,8 +3331,9 @@ unsigned char * __fastcall New_SceneSystem_CreateRenderContextPtr2(unsigned char
 
     if (fmt && 0 == strcmp(fmt, "UpdateBuffers")) {
         if (void* pCRenderContextDx11_SoftwareCommandList = *(void**)param_1) {
-            auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-            fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackUpdateBuffers());
+			if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+				fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CAfxRenderCallbackUpdateBuffers());
+			}
         }
     }
 
@@ -3322,11 +3341,12 @@ unsigned char * __fastcall New_SceneSystem_CreateRenderContextPtr2(unsigned char
         const char * saveFmt = fmt ? fmt : "[nullptr]";
 
         if (void* pCRenderContextDx11_SoftwareCommandList = *(void**)param_1) {
-            auto fnQueueCallback = (void(__fastcall*)(void* pCRenderContextDx11_SoftwareCommandList, void* pCallback))(*(void***)pCRenderContextDx11_SoftwareCommandList)[AFXADDR_GET(cs2_rendersystem_CRenderContextDx11_SoftwareCommandList_QueueCallback_vtable_idx)];
-            va_list args;
-            va_start(args, fmt);
-            fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CRenderSystemConsolePrint(2, saveFmt, args));
-            va_end(args);
+			if (auto fnQueueCallback = Get_SoftwareCommandList_QueueCallback(pCRenderContextDx11_SoftwareCommandList)) {
+				va_list args;
+				va_start(args, fmt);
+				fnQueueCallback(pCRenderContextDx11_SoftwareCommandList, new CRenderSystemConsolePrint(2, saveFmt, args));
+				va_end(args);
+			}
         }
     }
 
