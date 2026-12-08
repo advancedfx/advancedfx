@@ -289,11 +289,11 @@ void Addresses_InitEngine2Dll(AfxAddr engine2Dll)
 			AFXADDR_SET(cs2_engine_AdvanceTime_host_framerate_offset_offset, *(int32_t*)(result2.Start + 4));
 			AFXADDR_SET(cs2_engine_AdvanceTime, result.Start);
 		} else {
-			ADDR_MISSING(cs2_engine_AdvanceTime)
-			ADDR_MISSING(cs2_engine_AdvanceTime_host_framerate_offset_offset)
-			ADDR_MISSING(cs2_engine_AdvanceTime_mode_offset)
-			ADDR_MISSING(cs2_engine_AdvanceTime_remainder_offset)
-			ADDR_MISSING(cs2_engine_AdvanceTime_tick_interval_offset)
+			ADDR_MISSING(cs2_engine_AdvanceTime);
+			ADDR_MISSING(cs2_engine_AdvanceTime_host_framerate_offset_offset);
+			ADDR_MISSING(cs2_engine_AdvanceTime_mode_offset);
+			ADDR_MISSING(cs2_engine_AdvanceTime_remainder_offset);
+			ADDR_MISSING(cs2_engine_AdvanceTime_tick_interval_offset);
 		}
 	}
 
