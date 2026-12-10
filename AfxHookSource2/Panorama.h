@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <cstdint>
+#include <string>
 #include <vector>
 #include "addresses.h"
 
@@ -20,14 +21,18 @@ namespace CS2 {
 		inline AfxAddr panelStyle() {
 			return AFXADDR_GET(cs2_client_CUIPanel_m_PanelStyle_offset);
 		}
+		inline AfxAddr classes() {
+			return AFXADDR_GET(cs2_client_CUIPanel_m_vecClasses_offset);
+		}
 	}
 
 	namespace Panorama {
 		unsigned char* GetHudPanel();
 		short MakeSymbol(int type, const char* name);
+		short FindSymbol(int type, const char* name);
+		const char* ResolveSymbol(int type, short symbol);
 
-		unsigned char* FindChildInLayoutFile(unsigned char* parentPanel, const char* idToFind);
-		std::vector<unsigned char*> FindChildrenInLayoutFileByClassName(unsigned char* parentPanel, const char* classNameToFind);
+		std::vector<u_char*> FindPanels(u_char* rootPanel, const char* id, const char* className, const std::vector<std::string>& cssClasses);
 		void PrintChildren(const char* parentId);
 	}
 };

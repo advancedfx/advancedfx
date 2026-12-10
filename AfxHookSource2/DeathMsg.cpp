@@ -385,12 +385,12 @@ void initDeathNoticeSymbols() {
 u_char* getDeathnotices() {
 	const auto hudPanel = CS2::Panorama::GetHudPanel();
 	if (!hudPanel) return nullptr;
-	const auto hudDeathNotice = CS2::Panorama::FindChildInLayoutFile(hudPanel, "HudDeathNotice");
-	if (!hudDeathNotice) return nullptr;
-	const auto visibleNotices = CS2::Panorama::FindChildInLayoutFile(hudDeathNotice, "VisibleNotices");
-	if (!visibleNotices) return nullptr;
+	const auto hudDeathNotice = CS2::Panorama::FindPanels(hudPanel, "HudDeathNotice", nullptr, {});
+	if (hudDeathNotice.empty() || !hudDeathNotice[0]) return nullptr;
+	const auto visibleNotices = CS2::Panorama::FindPanels(hudDeathNotice[0], "VisibleNotices", nullptr, {});
+	if (visibleNotices.empty() || !visibleNotices[0]) return nullptr;
 
-	return visibleNotices + CS2::PanoramaUIPanel::children();
+	return visibleNotices[0] + CS2::PanoramaUIPanel::children();
 }
 
 bool clearDeathnotices() {

@@ -72,6 +72,8 @@ AFXADDR_DEF_INVALID(cs2_client_CPanel2D_GetClientClass_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_client_CUIPanel_GetAttributeString_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_client_CUIPanel_SetAttributeString_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_client_CUIEngine_MakeSymbol_vtable_idx)
+AFXADDR_DEF_INVALID(cs2_client_CUIEngine_FindSymbol_vtable_idx)
+AFXADDR_DEF_INVALID(cs2_client_CUIEngine_ResolveSymbol_vtable_idx)
 AFXADDR_DEF(cs2_client_g_pHudPanel)
 AFXADDR_DEF(cs2_client_g_pUIEngine)
 
@@ -142,6 +144,7 @@ AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_pClientPanel_offset)
 AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_pchID_offset)
 AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_vecChildren_offset)
 AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_PanelStyle_offset)
+AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_vecClasses_offset)
 AFXADDR_DEF_INVALID(cs2_client_CViewSetup_m_nWidth_offset)
 AFXADDR_DEF_INVALID(cs2_client_CViewSetup_m_nHeight_offset)
 AFXADDR_DEF_INVALID(cs2_client_CViewSetup_m_flFov_offset)
@@ -769,8 +772,13 @@ LAB_1809a7de1
 	else ADDR_MISSING(cs2_client_CUIPanel_SetAttributeString_vtable_idx);
 
 	// "Can\'t call Panorama Symbol constructor outside panorama.dll until UIEngine is i nitialized! Symbol: %s"
-	if (AfxAddr addr = FindPattern(textRange, "48 8B 01 4C 8B C3 BA ?? ?? ?? ?? FF 90 ?? ?? ?? ?? 48 8B 5C 24 ?? 66 89 07"))
-		AFXADDR_SET(cs2_client_CUIEngine_MakeSymbol_vtable_idx, ResolveVtableIdx32(addr, 13));
+	// these are one after each other
+	if (AfxAddr addr = FindPattern(textRange, "48 8B 01 4C 8B C3 BA ?? ?? ?? ?? FF 90 ?? ?? ?? ?? 48 8B 5C 24 ?? 66 89 07")) {
+		AfxAddr makeSymbolIdx = ResolveVtableIdx32(addr, 13);
+		AFXADDR_SET(cs2_client_CUIEngine_MakeSymbol_vtable_idx, makeSymbolIdx);
+		AFXADDR_SET(cs2_client_CUIEngine_FindSymbol_vtable_idx, makeSymbolIdx + 1);
+		AFXADDR_SET(cs2_client_CUIEngine_ResolveSymbol_vtable_idx, makeSymbolIdx + 2);
+	}
 	else ADDR_MISSING(cs2_client_CUIEngine_MakeSymbol_vtable_idx);
 
 	// function has "file://{resources}/layout/hud/hud.xml" string and also references CCSGO_Hud vftable
@@ -1120,6 +1128,13 @@ LAB_1809a7de1
 	AFXADDR_SET(cs2_client_CUIPanel_m_pchID_offset, 0x10);
 	AFXADDR_SET(cs2_client_CUIPanel_m_vecChildren_offset, 0x28);
 	AFXADDR_SET(cs2_client_CUIPanel_m_PanelStyle_offset, 0x68);
+	// find vtable function that has "CUIPanel::RemoveClasses" and go to next one, then see 
+	// do {
+    //   *(undefined2 *)(local_30 + lVar2 * 2) =
+    //        *(undefined2 *)((this->CUIPanel_data).offset_0x158 + lVar2 * 2);
+    //   lVar2 = lVar2 + 1;
+    // } while (lVar2 < iVar1);
+	AFXADDR_SET(cs2_client_CUIPanel_m_vecClasses_offset, 0x158);
 
 	// CViewSetup, see cs2_client_CViewRender_SetUpView_IsPlayingDemo.
 	AFXADDR_SET(cs2_client_CViewSetup_m_nWidth_offset, 0x434);
