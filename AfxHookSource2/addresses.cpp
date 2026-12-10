@@ -158,9 +158,13 @@ AFXADDR_DEF(cs2_panorama_CStylePropertyWashColor_Clone)
 AFXADDR_DEF(cs2_panorama_CStylePropertyWashColor_Parse)
 AFXADDR_DEF(cs2_panorama_CStyleSymbol_Resolve)
 AFXADDR_DEF(cs2_panorama_g_StylePropertySymbols)
-AFXADDR_DEF(cs2_panorama_CreateStyleProperty)
-AFXADDR_DEF(cs2_panorama_DeleteStyleProperty)
 AFXADDR_DEF(cs2_panorama_CPanelStyle_SetPropertyOwned)
+AFXADDR_DEF_INVALID(cs2_panorama_CUIEngine_UIStyleFactory_vtable_idx)
+AFXADDR_DEF_INVALID(cs2_panorama_IUIStyleFactory_BRegisteredAlias_vtable_idx)
+AFXADDR_DEF_INVALID(cs2_panorama_IUIStyleFactory_GetPropertyNameForAlias_vtable_idx)
+AFXADDR_DEF_INVALID(cs2_panorama_IUIStyleFactory_CreateStyleProperty_vtable_idx)
+AFXADDR_DEF_INVALID(cs2_panorama_IUIStyleFactory_FreeStyleProperty_vtable_idx)
+AFXADDR_DEF_INVALID(cs2_panorama_IUIStyleFactory_GetSortedPropertyAndAliasNames_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_panorama_CStyleProperty_Parse_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_panorama_CPanelStyle_ClearProperty_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_panorama_CPanelStyle_ClearAllProperties_vtable_idx)
@@ -1167,23 +1171,21 @@ void Addresses_InitPanoramaDll(AfxAddr panoramaDll) {
 		AFXADDR_SET(cs2_panorama_CStylePropertyWashColor_Parse, addr);
 	else ADDR_MISSING(cs2_panorama_CStylePropertyWashColor_Parse);
 
-	// All three are called in the JS CPanelStyle property setter:
-	// CreateStyleProperty right after the symbol lookup, DeleteStyleProperty on parse errors, SetPropertyOwned at the end. 
-	//
-	// near "Property setter for CPanelStyle called with invalid css property name (%s)"
-	if (AfxAddr addr = FindPattern(textRange, "80 F9 FF ?? ?? 0F B6 C1 48 69 C8 08 01 00 00 48 8D 05 ?? ?? ?? ?? 48 8B 04 01"))
-		AFXADDR_SET(cs2_panorama_CreateStyleProperty, addr);
-	else ADDR_MISSING(cs2_panorama_CreateStyleProperty);
-
-	// right before "Failed to parse style value for %s"
-	if (AfxAddr addr = FindPattern(textRange, "0F B6 41 08 48 69 D0 08 01 00 00 48 8D 05 ?? ?? ?? ?? 48 8B"))
-		AFXADDR_SET(cs2_panorama_DeleteStyleProperty, addr);
-	else ADDR_MISSING(cs2_panorama_DeleteStyleProperty);
-
 	// called after parse succeeds, see near "Invalid value for property \'%s\': %s"
 	if (AfxAddr addr = FindPattern(textRange, "48 89 5C 24 ?? 55 56 57 48 83 EC ?? 48 8B 41 78 33 DB 48 8B"))
 		AFXADDR_SET(cs2_panorama_CPanelStyle_SetPropertyOwned, addr);
 	else ADDR_MISSING(cs2_panorama_CPanelStyle_SetPropertyOwned);
+
+	// CUIEngine::UIStyleFactory(), called at the start of dump_panorama_css_properties, references "=== %s ===\n"
+	//   factory = (**(code **)(*g_pUIEngine + 0x2d8))();
+	AFXADDR_SET(cs2_panorama_CUIEngine_UIStyleFactory_vtable_idx, 91);
+
+	// vtable for CStyleFactoryWrapper is just 7 functions, doubt these would change, but it can be compared to panorama in cs2 1.42.0.1
+	AFXADDR_SET(cs2_panorama_IUIStyleFactory_BRegisteredAlias_vtable_idx, 1);
+	AFXADDR_SET(cs2_panorama_IUIStyleFactory_GetPropertyNameForAlias_vtable_idx, 2);
+	AFXADDR_SET(cs2_panorama_IUIStyleFactory_CreateStyleProperty_vtable_idx, 3);
+	AFXADDR_SET(cs2_panorama_IUIStyleFactory_FreeStyleProperty_vtable_idx, 5);
+	AFXADDR_SET(cs2_panorama_IUIStyleFactory_GetSortedPropertyAndAliasNames_vtable_idx, 6);
 
 	// Resolve style properties through Panorama's own lookup function. This
 	// avoids depending on the private map layout for normal operation while

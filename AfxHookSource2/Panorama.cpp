@@ -8,18 +8,21 @@
 #include "../deps/release/Detours/src/detours.h"
 #include "../deps/release/prop/cs2/sdk_src/public/tier1/utlmap.h"
 #include "../deps/release/prop/cs2/sdk_src/public/tier1/utlstring.h"
+#include "../deps/release/prop/cs2/sdk_src/public/tier1/utlvector.h"
 #include "../shared/StringTools.h"
 
 #include <cstring>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // credit https://github.com/danielkrupinski/Osiris
 // for some of the panorama related code
 
-typedef void * (__fastcall * g_CreateStyleProperty_t)(uint8_t symbol);
-typedef void (__fastcall * g_DeleteStyleProperty_t)(void * property);
+typedef uint8_t CStyleSymbol;
+struct CStyleProperty {};
+
 typedef bool (__fastcall * g_CStylePropertyParse_t)(void * This, uint8_t symbol, const char* value);
 typedef void (__fastcall * g_CPanelStyleSetPropertyOwned_t)(void * This, void * property);
 typedef void (__fastcall * g_CPanelStyleClearProperty_t)(void * This, uint8_t symbol);
@@ -28,9 +31,65 @@ typedef void (__fastcall * g_CUIPanelApplyStyles_t)(void * This, bool applyChild
 typedef void (__fastcall * g_CUIPanelAfterStylesApplied_t)(void * This, bool changed, uint8_t repaintLevel, bool children, bool applyChildStyles);
 typedef void (__fastcall * g_CUIPanelMarkLayoutDirty_t)(void * This);
 
-g_CreateStyleProperty_t g_CreateStyleProperty = nullptr;
-g_DeleteStyleProperty_t g_DeleteStyleProperty = nullptr;
 g_CPanelStyleSetPropertyOwned_t g_CPanelStyleSetPropertyOwned = nullptr;
+
+bool g_PanoramaHooked = false;
+u_char** g_pUIEngine = nullptr;
+u_char** g_pHudPanel = nullptr;
+
+u_char* g_pDeathNotice_BorderColor = nullptr;
+u_char* g_pDeathNotice_BackgroundColor = nullptr;
+u_char* g_pDeathNotice_LocalBackgroundColor = nullptr;
+u_char* g_pDeathNotice_CTColor = nullptr;
+u_char* g_pDeathNotice_TColor = nullptr;
+
+struct IUIStyleFactory {
+	static IUIStyleFactory* GetFactory() {
+		static IUIStyleFactory* g_pUIStyleFactory = nullptr;
+		if (g_pUIStyleFactory) return g_pUIStyleFactory;
+
+		if (nullptr == g_pUIEngine || nullptr == *g_pUIEngine) {
+			advancedfx::Warning("pUIEngine is null\n");
+			return nullptr;
+		}
+
+		if (AFXADDR_INVALID == AFXADDR_GET(cs2_panorama_CUIEngine_UIStyleFactory_vtable_idx)) {
+			return nullptr;
+		}
+
+		typedef IUIStyleFactory* (__fastcall *UIStyleFactory_t)(u_char* ptr);
+		const auto uiStyleFactory = (UIStyleFactory_t)((*(void***)(*g_pUIEngine))[AFXADDR_GET(cs2_panorama_CUIEngine_UIStyleFactory_vtable_idx)]);
+		g_pUIStyleFactory = uiStyleFactory(*g_pUIEngine);
+		return g_pUIStyleFactory;
+	}
+
+	bool BRegisteredAlias(CStyleSymbol sym) {
+		typedef bool (__fastcall *fn_t)(void* This, CStyleSymbol sym);
+		return ((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_IUIStyleFactory_BRegisteredAlias_vtable_idx)])(this, sym);
+	}
+
+	CStyleSymbol GetPropertyNameForAlias(CStyleSymbol sym) {
+		typedef CStyleSymbol* (__fastcall *fn_t)(void* This, CStyleSymbol* out, CStyleSymbol sym);
+		CStyleSymbol result = 0xFF;
+		((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_IUIStyleFactory_GetPropertyNameForAlias_vtable_idx)])(this, &result, sym);
+		return result;
+	}
+
+	CStyleProperty* CreateStyleProperty(CStyleSymbol sym) {
+		typedef CStyleProperty* (__fastcall *fn_t)(void* This, CStyleSymbol sym);
+		return ((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_IUIStyleFactory_CreateStyleProperty_vtable_idx)])(this, sym);
+	}
+
+	void FreeStyleProperty(CStyleProperty* prop) {
+		typedef void (__fastcall *fn_t)(void* This, CStyleProperty* prop);
+		((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_IUIStyleFactory_FreeStyleProperty_vtable_idx)])(this, prop);
+	}
+
+	const SOURCESDK::CS2::CUtlVector<SOURCESDK::CS2::CUtlString>& GetSortedPropertyAndAliasNames() {
+		typedef const SOURCESDK::CS2::CUtlVector<SOURCESDK::CS2::CUtlString>* (__fastcall *fn_t)(void* This);
+		return *((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_IUIStyleFactory_GetSortedPropertyAndAliasNames_vtable_idx)])(this);
+	}
+};
 
 struct CPanel2D {
 	const char* getClassName() {
@@ -69,27 +128,48 @@ struct StylePropertySymbolMap {
 } g_PanoramaStylePropertySymbols;
 
 CON_COMMAND(__mirv_panorama_dump_style_symbols, "") {
-	auto symbols = g_PanoramaStylePropertySymbols.symbols;
-	if (!symbols) {
-		advancedfx::Warning("AFXWARNING: Panorama style-symbol dumping is unavailable for this CS2 build.\n");
+	auto factory = IUIStyleFactory::GetFactory();
+	if (!factory) {
+		advancedfx::Warning("AFXWARNING: Panorama style factory is unavailable.\n");
 		return;
 	}
 
-	for (int i = 0; i < symbols->numElements; ++i) {
-		auto node = symbols->memory[i];
-		advancedfx::Message("%i: %s\n", node.value, node.key.Get());
+	const auto& names = factory->GetSortedPropertyAndAliasNames();
+	std::unordered_map<CStyleSymbol, const char*> symbolNames;
+
+	for (int i = 0; i < names.Count(); ++i) {
+		const char* name = names[i].Get();
+		if (!name) continue;
+		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(name);
+		if (symbol != 0xFF) symbolNames[symbol] = name;
+	}
+
+	for (int i = 0; i < names.Count(); ++i) {
+		const char* name = names[i].Get();
+		if (!name) continue;
+
+		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(name);
+		if (factory->BRegisteredAlias(symbol)) {
+			auto parent = factory->GetPropertyNameForAlias(symbol);
+			auto it = symbolNames.find(parent);
+			const char* parentName = it != symbolNames.end() ? it->second : "?";
+			advancedfx::Message("%i/%i: %s (alias to %s)\n", i, symbol, name, parentName);
+		} else {
+			advancedfx::Message("%i/%i: %s\n", i, symbol, name);
+		}
 	}
 }
 
 struct CUIPanel {
 	bool setStyle(const char* name, const char* value) {
-		if (!g_CreateStyleProperty || !g_DeleteStyleProperty || !g_CPanelStyleSetPropertyOwned) {
+		auto factory = IUIStyleFactory::GetFactory();
+		if (!factory || !g_CPanelStyleSetPropertyOwned) {
 			advancedfx::Warning("Cannot set style.\n");
 			return false;
 		}
 
 		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(name);
-		void* property = symbol == 0xFF ? nullptr : g_CreateStyleProperty(symbol);
+		CStyleProperty* property = symbol == 0xFF ? nullptr : factory->CreateStyleProperty(symbol);
 
 		if (!property) {
 			advancedfx::Warning("Unknown style property '%s'.\n", name);
@@ -99,7 +179,7 @@ struct CUIPanel {
 		auto parse = (g_CStylePropertyParse_t)(*(void***)property)[AFXADDR_GET(cs2_panorama_CStyleProperty_Parse_vtable_idx)];
 
 		if (!parse(property, symbol, value)) {
-			g_DeleteStyleProperty(property);
+			factory->FreeStyleProperty(property);
 			advancedfx::Warning("Invalid value for style property '%s': %s\n", name, value);
 			return false;
 		}
@@ -114,6 +194,13 @@ struct CUIPanel {
 		if (symbol == 0xFF) {
 			advancedfx::Warning("Unknown style property '%s'.\n", name);
 			return false;
+		}
+
+		if (auto factory = IUIStyleFactory::GetFactory()) {
+			if (factory->BRegisteredAlias(symbol)) {
+				auto parentSym = factory->GetPropertyNameForAlias(symbol);
+				if (parentSym != 0xFF) symbol = parentSym;
+			}
 		}
 
 		void* style = (u_char*)this + CS2::PanoramaUIPanel::panelStyle();
@@ -139,16 +226,6 @@ struct CUIPanel {
 		((g_CUIPanelMarkLayoutDirty_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_MarkLayoutDirty_vtable_idx)])(this);
 	}
 };
-
-bool g_PanoramaHooked = false;
-u_char** g_pUIEngine = nullptr;
-u_char** g_pHudPanel = nullptr;
-
-u_char* g_pDeathNotice_BorderColor = nullptr;
-u_char* g_pDeathNotice_BackgroundColor = nullptr;
-u_char* g_pDeathNotice_LocalBackgroundColor = nullptr;
-u_char* g_pDeathNotice_CTColor = nullptr;
-u_char* g_pDeathNotice_TColor = nullptr;
 
 namespace CS2 {
 namespace Panorama {
@@ -455,8 +532,6 @@ bool getPanoramaAddrs() {
 	g_PanoramaStylePropertySymbols.resolve = (StylePropertySymbolMap::Resolve_t)AFXADDR_GET(cs2_panorama_CStyleSymbol_Resolve);
 	g_PanoramaStylePropertySymbols.symbols = (SOURCESDK::CS2::CUtlMap<SOURCESDK::CS2::CUtlString, uint8_t>*)AFXADDR_GET(cs2_panorama_g_StylePropertySymbols);
 
-	g_CreateStyleProperty = (g_CreateStyleProperty_t)AFXADDR_GET(cs2_panorama_CreateStyleProperty);
-	g_DeleteStyleProperty = (g_DeleteStyleProperty_t)AFXADDR_GET(cs2_panorama_DeleteStyleProperty);
 	g_CPanelStyleSetPropertyOwned = (g_CPanelStyleSetPropertyOwned_t)AFXADDR_GET(cs2_panorama_CPanelStyle_SetPropertyOwned);
 
 	return true;
@@ -622,7 +697,7 @@ CON_COMMAND(mirv_panorama, "")
 				applyStyleProperty_Console(&subArgs);
 			} else {
 				advancedfx::Message(
-					"%s %s panelStyle <option> <option>\n"
+					"%s %s <option> <option>\n"
 					"Where <option> at least 2 arguments are required: panelId or class and property to set.\n"
 					"%s %s:\n"
 					"\tpanelId=<str>\n"
