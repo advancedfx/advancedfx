@@ -1,0 +1,656 @@
+#include "stdafx.h"
+
+#include "Panorama.h"
+#include "WrpConsole.h"
+#include "Globals.h"
+#include "addresses.h"
+
+#include "../deps/release/Detours/src/detours.h"
+#include "../deps/release/prop/cs2/sdk_src/public/tier1/utlmap.h"
+#include "../deps/release/prop/cs2/sdk_src/public/tier1/utlstring.h"
+#include "../shared/StringTools.h"
+
+#include <cstring>
+#include <set>
+#include <string>
+#include <vector>
+
+// credit https://github.com/danielkrupinski/Osiris
+// for some of the panorama related code
+
+typedef void * (__fastcall * g_CreateStyleProperty_t)(uint8_t symbol);
+typedef void (__fastcall * g_DeleteStyleProperty_t)(void * property);
+typedef bool (__fastcall * g_CStylePropertyParse_t)(void * This, uint8_t symbol, const char* value);
+typedef void (__fastcall * g_CPanelStyleSetPropertyOwned_t)(void * This, void * property);
+typedef void (__fastcall * g_CPanelStyleClearProperty_t)(void * This, uint8_t symbol);
+typedef void (__fastcall * g_CPanelStyleClearAllProperties_t)(void * This);
+typedef void (__fastcall * g_CUIPanelApplyStyles_t)(void * This, bool applyChildren);
+typedef void (__fastcall * g_CUIPanelAfterStylesApplied_t)(void * This, bool changed, uint8_t repaintLevel, bool children, bool applyChildStyles);
+typedef void (__fastcall * g_CUIPanelMarkLayoutDirty_t)(void * This);
+
+g_CreateStyleProperty_t g_CreateStyleProperty = nullptr;
+g_DeleteStyleProperty_t g_DeleteStyleProperty = nullptr;
+g_CPanelStyleSetPropertyOwned_t g_CPanelStyleSetPropertyOwned = nullptr;
+
+struct CPanel2D {
+	const char* getClassName() {
+		void * pClientClass = ((void * (__fastcall *)(void *)) (*(void***)this)[AFXADDR_GET(cs2_client_CPanel2D_GetClientClass_vtable_idx)]) (this);
+
+		if(pClientClass) {
+			return *(const char**)((unsigned char*)pClientClass + AFXADDR_GET(cs2_client_CPanel2D_ClientClass_pszName_offset));
+		}
+
+		return nullptr;
+	}
+};
+
+struct StylePropertySymbolMap {
+    typedef uint8_t* (__fastcall *Resolve_t)(uint8_t* out, const char* stylePropertyName);
+
+    uint8_t findSymbol(const char* stylePropertyName) {
+        if (resolve) {
+            uint8_t result = 0xFF;
+            resolve(&result, stylePropertyName);
+            return result;
+        }
+
+        if (!symbols) return 0xFF;
+
+		for (int i = 0; i < symbols->numElements; ++i) {
+            if (std::strcmp(symbols->memory[i].key.Get(), stylePropertyName) == 0)
+                return symbols->memory[i].value;
+        }
+
+        return 0xFF;
+    }
+
+    Resolve_t resolve = nullptr;
+    SOURCESDK::CS2::CUtlMap<SOURCESDK::CS2::CUtlString, uint8_t>* symbols = nullptr;
+} g_PanoramaStylePropertySymbols;
+
+CON_COMMAND(__mirv_panorama_dump_style_symbols, "") {
+	auto symbols = g_PanoramaStylePropertySymbols.symbols;
+	if (!symbols) {
+		advancedfx::Warning("AFXWARNING: Panorama style-symbol dumping is unavailable for this CS2 build.\n");
+		return;
+	}
+
+	for (int i = 0; i < symbols->numElements; ++i) {
+		auto node = symbols->memory[i];
+		advancedfx::Message("%i: %s\n", node.value, node.key.Get());
+	}
+}
+
+struct CUIPanel {
+	bool setStyle(const char* name, const char* value) {
+		if (!g_CreateStyleProperty || !g_DeleteStyleProperty || !g_CPanelStyleSetPropertyOwned) {
+			advancedfx::Warning("Cannot set style.\n");
+			return false;
+		}
+
+		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(name);
+		void* property = symbol == 0xFF ? nullptr : g_CreateStyleProperty(symbol);
+
+		if (!property) {
+			advancedfx::Warning("Unknown style property '%s'.\n", name);
+			return false;
+		}
+
+		auto parse = (g_CStylePropertyParse_t)(*(void***)property)[AFXADDR_GET(cs2_panorama_CStyleProperty_Parse_vtable_idx)];
+
+		if (!parse(property, symbol, value)) {
+			g_DeleteStyleProperty(property);
+			advancedfx::Warning("Invalid value for style property '%s': %s\n", name, value);
+			return false;
+		}
+
+		g_CPanelStyleSetPropertyOwned((u_char*)this + CS2::PanoramaUIPanel::panelStyle(), property);
+		return true;
+	}
+
+	bool clearStyle(const char* name) {
+		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(name);
+
+		if (symbol == 0xFF) {
+			advancedfx::Warning("Unknown style property '%s'.\n", name);
+			return false;
+		}
+
+		void* style = (u_char*)this + CS2::PanoramaUIPanel::panelStyle();
+		((g_CPanelStyleClearProperty_t)(*(void***)style)[AFXADDR_GET(cs2_panorama_CPanelStyle_ClearProperty_vtable_idx)])(style, symbol);
+		applyStyles();
+		return true;
+	}
+
+	void clearAllStyles() {
+		void* style = (u_char*)this + CS2::PanoramaUIPanel::panelStyle();
+		((g_CPanelStyleClearAllProperties_t)(*(void***)style)[AFXADDR_GET(cs2_panorama_CPanelStyle_ClearAllProperties_vtable_idx)])(style);
+		applyStyles();
+	}
+
+	void applyStyles() {
+		((g_CUIPanelApplyStyles_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_ApplyStyles_vtable_idx)])(this, true);
+
+		// Clearing already removes the computed property, so ApplyStyles sees no change and doesn't repaint.
+		// Mirror what SetProperty does at the end: repaint and recompute the panel's cached "has property" flags.
+		((g_CUIPanelAfterStylesApplied_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_AfterStylesApplied_vtable_idx)])(this, true, 0, true, false);
+
+		// Mark layout dirty (sets panel+0x228 |= 3).
+		((g_CUIPanelMarkLayoutDirty_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_MarkLayoutDirty_vtable_idx)])(this);
+	}
+};
+
+bool g_PanoramaHooked = false;
+u_char** g_pUIEngine = nullptr;
+u_char** g_pHudPanel = nullptr;
+
+u_char* g_pDeathNotice_BorderColor = nullptr;
+u_char* g_pDeathNotice_BackgroundColor = nullptr;
+u_char* g_pDeathNotice_LocalBackgroundColor = nullptr;
+u_char* g_pDeathNotice_CTColor = nullptr;
+u_char* g_pDeathNotice_TColor = nullptr;
+
+namespace CS2 {
+namespace Panorama {
+	unsigned char* GetHudPanel() {
+		if (nullptr == g_pHudPanel) {
+			advancedfx::Warning("pHudPanel is null\n");
+			return nullptr;
+		}
+		return ((u_char***)g_pHudPanel)[0][1];
+	}
+
+	short MakeSymbol(int type, const char* name) {
+		if (nullptr == g_pUIEngine) {
+			advancedfx::Warning("pUIEngine is null\n");
+			return -1;
+		}
+
+		typedef short(__fastcall *makeSymbol_t)(u_char* ptr, int type, const char* name);
+		const auto makeSymbol = (makeSymbol_t)((*(void***)(*g_pUIEngine))[AFXADDR_GET(cs2_client_CUIEngine_MakeSymbol_vtable_idx)]);
+
+		return makeSymbol(*g_pUIEngine, type, name);
+	}
+
+	std::vector<unsigned char*> FindChildrenInLayoutFileByClassName(unsigned char* parentPanel, const char* classNameToFind) {
+		std::vector<u_char*> res;
+		if (!parentPanel) return res;
+
+		const auto childrenAddr = parentPanel + CS2::PanoramaUIPanel::children();
+		auto childrenCount = *(int*)childrenAddr;
+		if (0 >= childrenCount || nullptr == ((u_char***)childrenAddr)[1]) return res;
+
+		for (int i = 0; i < childrenCount; ++i) {
+			const auto panel = ((u_char***)childrenAddr)[1][i];
+			auto panel2D = *(CPanel2D**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
+			if (!panel2D) continue;
+
+			auto panelClassName = panel2D->getClassName();
+			if (nullptr == panelClassName) continue;
+
+			if (strcmp(panelClassName, classNameToFind) == 0) res.emplace_back(panel);
+		}
+
+		for (int i = 0; i < childrenCount; ++i) {
+			const auto panel = ((u_char***)childrenAddr)[1][i];
+			auto found = FindChildrenInLayoutFileByClassName(panel, classNameToFind);
+			if (!found.empty()) {
+				for (auto p : found) {
+					res.emplace_back(p);
+				}
+			}
+		}
+
+		return res;
+	}
+
+	unsigned char* FindChildInLayoutFile(unsigned char* parentPanel, const char* idToFind) {
+		if (!parentPanel) return nullptr;
+
+		const auto childrenAddr = parentPanel + CS2::PanoramaUIPanel::children();
+		auto childrenCount = *(int*)childrenAddr;
+		if (0 >= childrenCount || nullptr == ((u_char***)childrenAddr)[1]) return nullptr;
+
+		for (int i = 0; i < childrenCount; ++i) {
+			const auto panel = ((u_char***)childrenAddr)[1][i];
+			const auto panelId = *(char**)(panel + CS2::PanoramaUIPanel::panelId());
+			if (!panelId) continue;
+			if (strcmp(panelId, idToFind) == 0) {
+				return panel;
+			}
+		}
+
+		for (int i = 0; i < childrenCount; ++i) {
+			const auto panel = ((u_char***)childrenAddr)[1][i];
+			if (const auto found = FindChildInLayoutFile(panel, idToFind)) {
+				return found;
+			}
+		}
+
+		return nullptr;
+	}
+
+	void PrintChildren(const char* parentId) {
+		auto parentPanel = GetHudPanel();
+		if (!parentPanel) return;
+
+		if (strlen(parentId) > 0) {
+			auto r = FindChildInLayoutFile(parentPanel, parentId);
+			if (r) {
+				parentPanel = r;
+			} else {
+				auto r2 = FindChildrenInLayoutFileByClassName(parentPanel, parentId);
+				if (!r2.empty()) parentPanel = r2[0]; // could be multiple there
+			}
+		}
+
+		auto parentPanelId = *(char**)(parentPanel + CS2::PanoramaUIPanel::panelId());
+		auto parentPanel2D = *(CPanel2D**)(parentPanel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
+
+		advancedfx::Message("ClientClass / PanelId:\n");
+		if (0 != parentPanel2D)
+			advancedfx::Message("%s / %s\n", parentPanel2D->getClassName(), parentPanelId);
+		else
+			advancedfx::Message("%s / %s\n", "null", parentPanelId);
+
+		const auto childrenAddr = parentPanel + CS2::PanoramaUIPanel::children();
+		auto childrenCount = *(int*)childrenAddr;
+		if (0 >= childrenCount || nullptr == ((u_char***)childrenAddr)[1]) {
+			advancedfx::Warning("No children found.\n");
+			return;
+		}
+
+		for (int i = 0; i < childrenCount; ++i) {
+			const auto panel = ((u_char***)childrenAddr)[1][i];
+			const auto panelId = *(char**)(panel + CS2::PanoramaUIPanel::panelId());
+			auto panel2D = *(CPanel2D**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
+
+			if (!panelId && !panel2D) continue;
+
+			if (0 != panel2D)
+				advancedfx::Message("\t%s / %s\n", panel2D->getClassName(), panelId);
+			else
+				advancedfx::Message("\t%s / %s\n", "null", panelId);
+		}
+	}
+
+}
+}
+
+CON_COMMAND(__mirv_panorama_print_children, "") {
+	int argc = args->ArgC();
+
+	if (2 <= argc)
+	{
+		const char * arg1 = args->ArgV(1);
+		CS2::Panorama::PrintChildren(arg1);
+	} else {
+		CS2::Panorama::PrintChildren("");
+	}
+}
+
+void SetDeathNoticeBorderColor(uint32_t value) {
+	if (nullptr != g_pDeathNotice_BorderColor) {
+		*(uint32_t*)(g_pDeathNotice_BorderColor + AFXADDR_GET(cs2_panorama_CStylePropertyBorder_m_rgColor_offset) + 4*0) = value;
+		*(uint32_t*)(g_pDeathNotice_BorderColor + AFXADDR_GET(cs2_panorama_CStylePropertyBorder_m_rgColor_offset) + 4*1) = value;
+		*(uint32_t*)(g_pDeathNotice_BorderColor + AFXADDR_GET(cs2_panorama_CStylePropertyBorder_m_rgColor_offset) + 4*2) = value;
+		*(uint32_t*)(g_pDeathNotice_BorderColor + AFXADDR_GET(cs2_panorama_CStylePropertyBorder_m_rgColor_offset) + 4*3) = value;
+	}
+}
+
+void SetDeathNoticeBackgroundColor(uint32_t value) {
+	if (nullptr != g_pDeathNotice_BackgroundColor) {
+		*(uint32_t*)(g_pDeathNotice_BackgroundColor + AFXADDR_GET(cs2_panorama_CStylePropertyBackgroundColor_m_Color_offset)) = value;
+	}
+}
+
+void SetDeathNoticeLocalBackgroundColor(uint32_t value) {
+	if (nullptr != g_pDeathNotice_LocalBackgroundColor) {
+		*(uint32_t*)(g_pDeathNotice_LocalBackgroundColor + AFXADDR_GET(cs2_panorama_CStylePropertyBackgroundColor_m_Color_offset)) = value;
+	}
+}
+
+void SetDeathNoticeCTColor(uint32_t value) {
+	if (nullptr != g_pDeathNotice_CTColor) {
+		*(uint32_t*)(g_pDeathNotice_CTColor + AFXADDR_GET(cs2_panorama_CStylePropertyForegroundColor_m_Color_offset)) = value;
+	}
+}
+
+void SetDeathNoticeTColor(uint32_t value) {
+	if (nullptr != g_pDeathNotice_TColor) {
+		*(uint32_t*)(g_pDeathNotice_TColor + AFXADDR_GET(cs2_panorama_CStylePropertyForegroundColor_m_Color_offset)) = value;
+	}
+}
+
+typedef int (__fastcall * Panorama_CLayoutFile_LoadFromFile_t)(void * This, const char * pFilePath, unsigned char _unk02);
+typedef unsigned char (__fastcall * Panorama_CStyleProperty_Parse_t)(void * This, void* _unk01, const char * pValueStr);
+typedef void (__fastcall * Panorama_CStyleProperty_Clone_t)(void * This, void * pTarget);
+
+bool g_b_In_Panorama_CLayoutFile_LoadFromFile = false;
+bool g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle = false;
+
+Panorama_CLayoutFile_LoadFromFile_t g_Org_Panorama_CLayoutFile_LoadFromFile = nullptr;
+Panorama_CStyleProperty_Parse_t g_Org_Panorama_CStylePropertyForegroundColor_Parse = nullptr;
+Panorama_CStyleProperty_Parse_t g_Org_Panorama_CStylePropertyBackgroundColor_Parse = nullptr;
+Panorama_CStyleProperty_Parse_t g_Org_Panorama_CStylePropertyBorder_Parse = nullptr;
+
+Panorama_CStyleProperty_Parse_t g_Org_Panorama_CStylePropertyWashColor_Parse = nullptr;
+Panorama_CStyleProperty_Clone_t g_Org_Panorama_CStylePropertyWashColor_Clone = nullptr;
+
+std::set<u_char*> g_pHudReticle_WashColor_T;
+std::set<u_char*> g_pHudReticle_WashColor_CT;
+
+void SetHudReticleWashColorT(uint32_t value) {
+	for(auto it= g_pHudReticle_WashColor_T.begin(); it != g_pHudReticle_WashColor_T.end(); it++) {
+		*(uint32_t*)(*it + AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_m_Color_offset)) = value;
+	}
+}
+
+void SetHudReticleWashColorCT(uint32_t value) {
+	for(auto it= g_pHudReticle_WashColor_CT.begin(); it != g_pHudReticle_WashColor_CT.end(); it++) {
+		*(uint32_t*)(*it + AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_m_Color_offset)) = value;
+	}
+}
+
+int __fastcall My_Panorama_CLayoutFile_LoadFromFile(void * This, const char * pFilePath, unsigned char _unk02) {
+	if(0 == strcmp("panorama\\layout\\hud\\huddeathnotice.xml",pFilePath)) {
+		g_b_In_Panorama_CLayoutFile_LoadFromFile = true;
+		int result = g_Org_Panorama_CLayoutFile_LoadFromFile(This,pFilePath,_unk02);
+		g_b_In_Panorama_CLayoutFile_LoadFromFile = false;
+		return result;
+	}
+
+	if(0 == strcmp("panorama\\layout\\hud\\hudreticle.xml",pFilePath)) {
+		g_pHudReticle_WashColor_T.clear();
+		g_pHudReticle_WashColor_CT.clear();
+		g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle = true;
+		int result = g_Org_Panorama_CLayoutFile_LoadFromFile(This,pFilePath,_unk02);
+		g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle = false;
+		return result;
+	}
+
+	return g_Org_Panorama_CLayoutFile_LoadFromFile(This,pFilePath,_unk02);
+}
+
+unsigned char __fastcall My_Panorama_CStylePropertyForegroundColor_Parse(void * This, void* _unk01, const char * pValueStr) {
+	unsigned char result = g_Org_Panorama_CStylePropertyForegroundColor_Parse(This,_unk01,pValueStr);
+	if(g_b_In_Panorama_CLayoutFile_LoadFromFile) {
+		if(0 == strcmp(pValueStr,"#6f9ce6")) {
+			g_pDeathNotice_CTColor = (u_char*)This;
+		}
+		else if(0 == strcmp(pValueStr,"#eabe54")) {
+			g_pDeathNotice_TColor = (u_char*)This;
+		}
+	}
+	return result;
+}
+
+unsigned char __fastcall My_Panorama_CStylePropertyBackgroundColor_Parse(void * This, void* _unk01, const char * pValueStr) {
+	unsigned char result = g_Org_Panorama_CStylePropertyBackgroundColor_Parse(This,_unk01,pValueStr);
+	if(g_b_In_Panorama_CLayoutFile_LoadFromFile) {
+		if(0 == strcmp(pValueStr,"#000000a0")) {
+			g_pDeathNotice_BackgroundColor = (u_char*)This;
+		}
+		else if(0 == strcmp(pValueStr,"#000000e7")) {
+			g_pDeathNotice_LocalBackgroundColor = (u_char*)This;
+		}
+	}
+	return result;
+}
+
+unsigned char __fastcall My_Panorama_CStylePropertyBorder_Parse(void * This, void* _unk01, const char * pValueStr) {
+	unsigned char result = g_Org_Panorama_CStylePropertyBorder_Parse(This,_unk01,pValueStr);
+	if(g_b_In_Panorama_CLayoutFile_LoadFromFile) {
+		if(0 == strcmp(pValueStr,"2px solid #e10000")) {
+			g_pDeathNotice_BorderColor = (u_char*)This;
+		}
+	}
+	return result;
+}
+
+unsigned char __fastcall My_Panorama_CStylePropertyWashColor_Parse(void * This, void* _unk01, const char * pValueStr) {
+	unsigned char result = g_Org_Panorama_CStylePropertyWashColor_Parse(This,_unk01,pValueStr);
+	if(g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle) {
+		if(0 == strcmp(pValueStr,"rgb(150, 200, 250)")) {
+			g_pHudReticle_WashColor_CT.emplace((u_char*)This);
+		}
+		else if(0 == strcmp(pValueStr,"#eabe54")) {
+			g_pHudReticle_WashColor_T.emplace((u_char*)This);
+		}
+	}
+	return result;
+}
+
+void __fastcall My_Panorama_CStylePropertyWashColor_Clone(void * This, void * pTarget) {
+	g_Org_Panorama_CStylePropertyWashColor_Clone(This, pTarget);
+	if(g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle) {
+		auto itCT = g_pHudReticle_WashColor_CT.find((u_char*)This);
+		if(itCT != g_pHudReticle_WashColor_CT.end()) {
+			g_pHudReticle_WashColor_CT.emplace((u_char*)pTarget);
+		}
+		auto itT = g_pHudReticle_WashColor_T.find((u_char*)This);
+		if(itT != g_pHudReticle_WashColor_T.end()) {
+			g_pHudReticle_WashColor_T.emplace((u_char*)pTarget);
+		}
+	}
+}
+
+bool getPanoramaAddrs() {
+	if (0 == AFXADDR_GET(cs2_panorama_CLayoutFile_LoadFromFile)
+		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyForegroundColor_Parse)
+		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyBackgroundColor_Parse)
+		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyBorder_Parse)
+		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Clone)
+		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Parse)
+		|| (0 == AFXADDR_GET(cs2_panorama_CStyleSymbol_Resolve) && 0 == AFXADDR_GET(cs2_panorama_g_StylePropertySymbols)))
+		return false;
+
+	g_Org_Panorama_CLayoutFile_LoadFromFile = (Panorama_CLayoutFile_LoadFromFile_t)AFXADDR_GET(cs2_panorama_CLayoutFile_LoadFromFile);
+	g_Org_Panorama_CStylePropertyForegroundColor_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyForegroundColor_Parse);
+	g_Org_Panorama_CStylePropertyBackgroundColor_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyBackgroundColor_Parse);
+	g_Org_Panorama_CStylePropertyBorder_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyBorder_Parse);
+	g_Org_Panorama_CStylePropertyWashColor_Clone = (Panorama_CStyleProperty_Clone_t)AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Clone);
+	g_Org_Panorama_CStylePropertyWashColor_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Parse);
+
+	g_PanoramaStylePropertySymbols.resolve = (StylePropertySymbolMap::Resolve_t)AFXADDR_GET(cs2_panorama_CStyleSymbol_Resolve);
+	g_PanoramaStylePropertySymbols.symbols = (SOURCESDK::CS2::CUtlMap<SOURCESDK::CS2::CUtlString, uint8_t>*)AFXADDR_GET(cs2_panorama_g_StylePropertySymbols);
+
+	g_CreateStyleProperty = (g_CreateStyleProperty_t)AFXADDR_GET(cs2_panorama_CreateStyleProperty);
+	g_DeleteStyleProperty = (g_DeleteStyleProperty_t)AFXADDR_GET(cs2_panorama_DeleteStyleProperty);
+	g_CPanelStyleSetPropertyOwned = (g_CPanelStyleSetPropertyOwned_t)AFXADDR_GET(cs2_panorama_CPanelStyle_SetPropertyOwned);
+
+	return true;
+}
+
+void HookPanoramaClient(HMODULE clientDll)
+{
+	if (AFXADDR_INVALID == AFXADDR_GET(cs2_client_CUIPanel_GetAttributeString_vtable_idx)
+		|| AFXADDR_INVALID == AFXADDR_GET(cs2_client_CUIPanel_SetAttributeString_vtable_idx)
+		|| AFXADDR_INVALID == AFXADDR_GET(cs2_client_CUIEngine_MakeSymbol_vtable_idx)
+		|| 0 == AFXADDR_GET(cs2_client_g_pHudPanel)
+		|| 0 == AFXADDR_GET(cs2_client_g_pUIEngine))
+		return;
+
+	g_pHudPanel = (u_char**)AFXADDR_GET(cs2_client_g_pHudPanel);
+	g_pUIEngine = (u_char**)AFXADDR_GET(cs2_client_g_pUIEngine);
+}
+
+void HookPanorama(HMODULE panoramaDll)
+{
+	if (g_PanoramaHooked) return;
+
+	if (!getPanoramaAddrs()) return;
+
+	DetourTransactionBegin();
+	DetourUpdateThread(GetCurrentThread());
+
+	DetourAttach(&(PVOID&)g_Org_Panorama_CLayoutFile_LoadFromFile, My_Panorama_CLayoutFile_LoadFromFile);
+	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyForegroundColor_Parse, My_Panorama_CStylePropertyForegroundColor_Parse);
+	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyBackgroundColor_Parse, My_Panorama_CStylePropertyBackgroundColor_Parse);
+	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyBorder_Parse, My_Panorama_CStylePropertyBorder_Parse);
+	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyWashColor_Clone, My_Panorama_CStylePropertyWashColor_Clone);
+	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyWashColor_Parse, My_Panorama_CStylePropertyWashColor_Parse);
+
+	if(NO_ERROR != DetourTransactionCommit()) {
+		ErrorBox("Failed to detour panorama functions.");
+		return;
+	}
+
+	g_PanoramaHooked = true;
+}
+
+enum panelMatchType {
+	ID = 0,
+	CLASS_NAME
+};
+
+struct Style_Console {
+	std::string name;
+	std::string value;
+};
+
+void applyStyleProperty_Console(advancedfx::ICommandArgs * args) {
+	int argc = args->ArgC();
+
+	panelMatchType matchType = panelMatchType::ID;
+	std::string panelId = "";
+
+	std::vector<Style_Console> styles;
+
+	bool resetAll = false;
+	std::vector<std::string> resetStyles;
+
+	for (int i = 1; i < argc; ++i)
+	{
+		const char * argI = args->ArgV(i);
+		if (0 == _stricmp(argI, "reset"))
+		{
+			resetAll = true;
+		}
+		else if (StringIBeginsWith(argI, "reset="))
+		{
+			std::string list = argI + strlen("reset=");
+			size_t start = 0;
+			while (start <= list.size()) {
+				size_t end = list.find(',', start);
+				if (end == std::string::npos) end = list.size();
+				if (end > start) resetStyles.emplace_back(list.substr(start, end - start));
+				start = end + 1;
+			}
+		}
+		else if (StringIBeginsWith(argI, "panelId="))
+		{
+			panelId = argI + strlen("panelId=");
+			matchType = panelMatchType::ID;
+		}
+		else if (StringIBeginsWith(argI, "panelClassName="))
+		{
+			panelId = argI + strlen("panelClassName=");
+			matchType = panelMatchType::CLASS_NAME;
+		}
+		else if (const char * value = strchr(argI, '='))
+		{
+			styles.emplace_back(Style_Console{std::string(argI, value), value + 1});
+		}
+		else
+		{
+			advancedfx::Warning("Expected <property>=<value>, got: %s\n", argI);
+			return;
+		}
+	}
+
+	if (panelId.empty()) {
+		advancedfx::Warning("panelId / panelClassName cannot be empty.\n");
+		return;
+	}
+
+	if (styles.empty() && !resetAll && resetStyles.empty()) {
+		advancedfx::Warning("Did not match any style property.\n");
+		return;
+	}
+
+	auto parentPanel = CS2::Panorama::GetHudPanel();
+	if (!parentPanel) {
+		advancedfx::Warning("Root panel is 0\n");
+		return;
+	}
+
+	std::vector<u_char*> targetPanels;
+	if (matchType == panelMatchType::ID) {
+		if (auto targetPanel = CS2::Panorama::FindChildInLayoutFile(parentPanel, panelId.c_str()))
+			targetPanels.emplace_back(targetPanel);
+	} else if (matchType == panelMatchType::CLASS_NAME) {
+		targetPanels = CS2::Panorama::FindChildrenInLayoutFileByClassName(parentPanel, panelId.c_str());
+	}
+
+	if (targetPanels.empty()) {
+		advancedfx::Warning("Could not find panel %s\n", panelId.c_str());
+		return;
+	}
+
+	if (resetAll) {
+		for (auto panel : targetPanels) {
+			((CUIPanel*)panel)->clearAllStyles();
+		}
+	}
+
+	for (auto & name : resetStyles) {
+		for (auto panel : targetPanels) {
+			if (!((CUIPanel*)panel)->clearStyle(name.c_str())) break;
+		}
+	}
+
+	for (auto & style : styles) {
+		for (auto panel : targetPanels) {
+			if (!((CUIPanel*)panel)->setStyle(style.name.c_str(), style.value.c_str())) break;
+		}
+	}
+}
+
+CON_COMMAND(mirv_panorama, "")
+{
+	const auto arg0 = args->ArgV(0);
+	int argc = args->ArgC();
+
+	if (2 <= argc)
+	{
+		const char * arg1 = args->ArgV(1);
+
+		if (0 == _stricmp("panelStyle", arg1)) {
+			if (3 <= argc) {
+				advancedfx::CSubCommandArgs subArgs(args, 2);
+				applyStyleProperty_Console(&subArgs);
+			} else {
+				advancedfx::Message(
+					"%s %s panelStyle <option> <option>\n"
+					"Where <option> at least 2 arguments are required: panelId or class and property to set.\n"
+					"%s %s:\n"
+					"\tpanelId=<str>\n"
+					"\tpanelClassName=<str>\n"
+					"\t<property>=<value> - Any Panorama CSS property, value as in a .css files. Quote it if it contains spaces.\n"
+					"\treset - Remove all styles set from code.\n"
+					"\treset=<property> | <property1>,<property2>... - Remove only the listed styles set from code.\n"
+					"Resets are applied before setting new values.\n"
+					"Examples:\n"
+					"%s %s panelId=trueview_row opacity=0\n"
+					"%s %s panelClassName=HudPerfStatsBasics opacity=0\n"
+					"%s %s panelId=trueview_row reset=opacity,color // Reset only opacity and color\n"
+					"%s %s panelId=trueview_row reset opacity=0 // Reset all and set opacity\n"
+					"Warning: if matching by className the style would be applied to all instances.\n"
+					, arg0, arg1
+					, arg0, arg1
+					, arg0, arg1
+					, arg0, arg1
+					, arg0, arg1
+					, arg0, arg1
+				);
+			}
+			return;
+		}
+	}
+
+	advancedfx::Message(
+		"%s panelStyle [...] - Set or reset style for specific panorama panel.\n"
+		, arg0
+	);
+}

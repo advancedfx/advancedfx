@@ -11,10 +11,10 @@
 
 #include "../deps/release/prop/AfxHookSource/SourceSdkShared.h"
 #include "../deps/release/prop/cs2/sdk_src/public/igameevents.h"
-#include "../deps/release/prop/cs2/sdk_src/public/tier1/utlmap.h"
 #include "../deps/release/prop/cs2/sdk_src/public/tier1/utlstring.h"
 
 #include "DeathMsg.h"
+#include "Panorama.h"
 #include "Globals.h"
 #include "ClientEntitySystem.h"
 #include "SchemaSystem.h"
@@ -22,135 +22,8 @@
 
 #include "addresses.h"
 
-#include <set>
-#include <algorithm>
+#include <string>
 #include <vector>
-
-// TODO: move panorama stuff out after addresses.cpp is done
-// decompose/change myPanoramaWrapper too
-// doing it messy way here for now because lazy
-
-// credit https://github.com/danielkrupinski/Osiris
-// for some of the panorama related code
-
-typedef void * (__fastcall * g_CreateStyleProperty_t)(uint8_t symbol);
-typedef void (__fastcall * g_DeleteStyleProperty_t)(void * property);
-typedef bool (__fastcall * g_CStylePropertyParse_t)(void * This, uint8_t symbol, const char* value);
-typedef void (__fastcall * g_CPanelStyleSetPropertyOwned_t)(void * This, void * property);
-typedef void (__fastcall * g_CPanelStyleClearProperty_t)(void * This, uint8_t symbol);
-typedef void (__fastcall * g_CPanelStyleClearAllProperties_t)(void * This);
-typedef void (__fastcall * g_CUIPanelApplyStyles_t)(void * This, bool applyChildren);
-typedef void (__fastcall * g_CUIPanelAfterStylesApplied_t)(void * This, bool changed, uint8_t repaintLevel, bool children, bool applyChildStyles);
-typedef void (__fastcall * g_CUIPanelMarkLayoutDirty_t)(void * This);
-
-g_CreateStyleProperty_t g_CreateStyleProperty = nullptr;
-g_DeleteStyleProperty_t g_DeleteStyleProperty = nullptr;
-g_CPanelStyleSetPropertyOwned_t g_CPanelStyleSetPropertyOwned = nullptr;
-
-struct CPanel2D {
-	const char* getClassName() {
-		void * pClientClass = ((void * (__fastcall *)(void *)) (*(void***)this)[AFXADDR_GET(cs2_client_CPanel2D_GetClientClass_vtable_idx)]) (this);
-
-		if(pClientClass) {
-			return *(const char**)((unsigned char*)pClientClass + AFXADDR_GET(cs2_client_CPanel2D_ClientClass_pszName_offset));
-		}
-
-		return nullptr;
-	}
-};
-
-struct StylePropertySymbolMap {
-    typedef uint8_t* (__fastcall *Resolve_t)(uint8_t* out, const char* stylePropertyName);
-
-    uint8_t findSymbol(const char* stylePropertyName) {
-        if (resolve) {
-            uint8_t result = 0xFF;
-            resolve(&result, stylePropertyName);
-            return result;
-        }
-
-        if (!symbols) return 0xFF;
-
-		for (int i = 0; i < symbols->numElements; ++i) {
-            if (std::strcmp(symbols->memory[i].key.Get(), stylePropertyName) == 0)
-                return symbols->memory[i].value;
-        }
-
-        return 0xFF;
-    }
-
-    Resolve_t resolve = nullptr;
-    SOURCESDK::CS2::CUtlMap<SOURCESDK::CS2::CUtlString, uint8_t>* symbols = nullptr;
-} g_PanoramaStylePropertySymbols;
-
-CON_COMMAND(__mirv_panorama_dump_style_symbols, "") {
-	auto symbols = g_PanoramaStylePropertySymbols.symbols;
-	if (!symbols) {
-		advancedfx::Warning("AFXWARNING: Panorama style-symbol dumping is unavailable for this CS2 build.\n");
-		return;
-	}
-
-	for (int i = 0; i < symbols->numElements; ++i) {
-		auto node = symbols->memory[i];
-		advancedfx::Message("%i: %s\n", node.value, node.key.Get());
-	}
-}
-
-struct CUIPanel {
-	bool setStyle(const char* name, const char* value) {
-		if (!g_CreateStyleProperty || !g_DeleteStyleProperty || !g_CPanelStyleSetPropertyOwned) {
-			advancedfx::Warning("Cannot set style.\n");
-			return false;
-		}
-
-		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(name);
-		void* property = symbol == 0xFF ? nullptr : g_CreateStyleProperty(symbol);
-
-		if (!property) {
-			advancedfx::Warning("Unknown style property '%s'.\n", name);
-			return false;
-		}
-
-		auto parse = (g_CStylePropertyParse_t)(*(void***)property)[AFXADDR_GET(cs2_panorama_CStyleProperty_Parse_vtable_idx)];
-
-		if (!parse(property, symbol, value)) {
-			g_DeleteStyleProperty(property);
-			advancedfx::Warning("Invalid value for style property '%s': %s\n", name, value);
-			return false;
-		}
-
-		g_CPanelStyleSetPropertyOwned((u_char*)this + CS2::PanoramaUIPanel::panelStyle(), property);
-		return true;
-	}
-
-	bool clearStyle(const char* name) {
-		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(name);
-
-		if (symbol == 0xFF) {
-			advancedfx::Warning("Unknown style property '%s'.\n", name);
-			return false;
-		}
-
-		void* style = (u_char*)this + CS2::PanoramaUIPanel::panelStyle();
-		((g_CPanelStyleClearProperty_t)(*(void***)style)[AFXADDR_GET(cs2_panorama_CPanelStyle_ClearProperty_vtable_idx)])(style, symbol);
-		applyStyles();
-		return true;
-	}
-
-	void clearAllStyles() {
-		void* style = (u_char*)this + CS2::PanoramaUIPanel::panelStyle();
-		((g_CPanelStyleClearAllProperties_t)(*(void***)style)[AFXADDR_GET(cs2_panorama_CPanelStyle_ClearAllProperties_vtable_idx)])(style);
-		applyStyles();
-	}
-
-	void applyStyles() {
-		((g_CUIPanelApplyStyles_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_ApplyStyles_vtable_idx)])(this, true);
-
-		((g_CUIPanelAfterStylesApplied_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_AfterStylesApplied_vtable_idx)])(this, true, 0, true, false);
-
-		((g_CUIPanelMarkLayoutDirty_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_MarkLayoutDirty_vtable_idx)])(this);
-	}
-};
 
 currentGameCamera g_CurrentGameCamera;
 
@@ -414,306 +287,143 @@ int DeathMsgId::ResolveToUserId()
 	return Id.userId;
 };
 
-struct myPanoramaWrapper {
-// credit https://github.com/danielkrupinski/Osiris 
-// for engine and panel methods
-	bool hooked = false;
+struct DeathMsgColorEntry {
+	bool use;
+	uint32_t value;
+	uint32_t defaultValue;
+	std::string userValue = "";
 
-	short lifeTimeSymbol = -1;
-	short spawnTimeSymbol = -1;
-	u_char** pUIEngine = nullptr;
-	u_char** pHudPanel = nullptr;
+	bool convertColorFromStrToInt (const char* str, uint32_t* outColor) {
+		if (nullptr == str || nullptr == outColor) return false;
 
-	struct ColorEntry {
-		u_char* pointer;
-		bool use;
-		uint32_t value;
-		uint32_t defaultValue;
-		std::string userValue = "";
+		auto hexStr = afxUtils::rgbaToHex(str, " ");
+		if (hexStr.length() != 8) return false;
 
-		bool convertColorFromStrToInt (const char* str, uint32_t* outColor) {
-			if (nullptr == str || nullptr == outColor) return false;
+		*outColor = afxUtils::hexStrToInt(hexStr);
+		return true;
+	}
 
-			auto hexStr = afxUtils::rgbaToHex(str, " ");
-			if (hexStr.length() != 8) return false;
-
-			*outColor = afxUtils::hexStrToInt(hexStr);
+	bool setColor(const char* arg) {
+		if (nullptr == arg) return false;
+		if (0 == _stricmp("default", arg))
+		{
+			use = false;
+			value = defaultValue;
 			return true;
-		}; 
+		}
 
-		bool setColor(const char* arg) {
-			if (nullptr == arg) return false;
-			if (0 == _stricmp("default", arg))
+		for (auto it = afxBasicColors.begin(); it != afxBasicColors.end(); ++it)
+		{
+			if (0 == _stricmp(it->name, arg))
 			{
-				use = false;
-				value = defaultValue;
+				use = true;
+				userValue = arg;
+				value = afxUtils::rgbaToHex(it->value);
+
 				return true;
 			}
+		}
+		return false;
+	}
 
-			for (auto it = afxBasicColors.begin(); it != afxBasicColors.end(); ++it)
+	bool setColor(advancedfx::ICommandArgs* args) {
+		auto argc = args->ArgC();
+
+		if (argc == 5)
+		{
+			uint32_t color;
+			std::string str = "";
+			str.append(args->ArgV(1));
+			str.append(" ");
+			str.append(args->ArgV(2));
+			str.append(" ");
+			str.append(args->ArgV(3));
+			str.append(" ");
+			str.append(args->ArgV(4));
+
+			if (convertColorFromStrToInt(str.c_str(), &color))
 			{
-				if (0 == _stricmp(it->name, arg))
-				{
-					use = true;
-					userValue = arg;
-					value = afxUtils::rgbaToHex(it->value);
-
-					return true;
-				}
+				use = true;
+				userValue = str.c_str();
+				value = color;
+				return true;
 			}
-			return false;
 		}
 
-		bool setColor(advancedfx::ICommandArgs* args) {
-			auto argc = args->ArgC();
-
-			if (argc == 5)
-			{
-				uint32_t color;
-				std::string str = "";
-				str.append(args->ArgV(1));
-				str.append(" ");
-				str.append(args->ArgV(2));
-				str.append(" ");
-				str.append(args->ArgV(3));
-				str.append(" ");
-				str.append(args->ArgV(4));
-
-				if (convertColorFromStrToInt(str.c_str(), &color))
-				{
-					use = true;
-					userValue = str.c_str();
-					value = color;
-					return true;
-				}
-			}
-
-			return false;
-		};
-	};
-
-	ColorEntry BorderColor = { nullptr, false, 0xFF0000E1, 0xFF0000E1 };
-	ColorEntry BackgroundColor = { nullptr, false, 0xA0000000, 0xA0000000 };
-	ColorEntry LocalBackgroundColor = { nullptr, false, 0xE7000000, 0xE7000000 };
-	ColorEntry CTcolor = { nullptr, false, 0xFFE69C6F, 0xFFE69C6F };
-	ColorEntry Tcolor = { nullptr, false, 0xFF54BEEA, 0xFF54BEEA };
-
-	void initSymbols() {
-		if (-1 != lifeTimeSymbol) return;
-
-		if (nullptr == pUIEngine){
-			advancedfx::Warning("pUIEngine is null\n");
-			return;
-		}
-
-		typedef short(__fastcall *makeSymbol_t)(u_char* ptr, int type, const char* name);
-		const auto makeSymbol = (makeSymbol_t)((*(void***)(*pUIEngine))[AFXADDR_GET(cs2_client_CUIEngine_MakeSymbol_vtable_idx)]);
-
-		lifeTimeSymbol = makeSymbol(*pUIEngine, 0, "Lifetime");
-		spawnTimeSymbol = makeSymbol(*pUIEngine, 0, "SpawnTime");
-	};
-
-	u_char* getDeathnotices(){
-		if (nullptr == pHudPanel){
-			advancedfx::Warning("pHudPanel is null\n");
-			return nullptr;
-		}
-
-		const auto hudPanel = ((u_char***)pHudPanel)[0][1];
-		if (!hudPanel) return nullptr;
-		const auto hudDeathNotice = findChildInLayoutFile(hudPanel, "HudDeathNotice");
-		if (!hudDeathNotice) return nullptr;
-		const auto visibleNotices = findChildInLayoutFile(hudDeathNotice, "VisibleNotices");
-		if (!visibleNotices) return nullptr;
-
-		auto deathnotices = visibleNotices + CS2::PanoramaUIPanel::children();
-
-		return deathnotices;
-	};
-
-	bool clearDeathnotices(){
-		initSymbols();
-
-		const auto pDeathnotices = getDeathnotices(); // dunno how to invalidate it, so will get it each time
-		if (nullptr == pDeathnotices) return false;
-
-		if (*(int*)pDeathnotices == 0) return false;
-
-		bool result = false;
-
-		for (int i = 0; i < *(int*)pDeathnotices; i++) {
-			const auto panel = ((u_char***)pDeathnotices)[1][i];
-
-			typedef const char* (__fastcall *getAttributeString_t)(u_char* ptr, short attributeName, const char* defaultValue);
-			const auto getAttributeString = (getAttributeString_t)((*(void***)panel)[AFXADDR_GET(cs2_client_CUIPanel_GetAttributeString_vtable_idx)]);
-
-			typedef void* (__fastcall *setAttributeString_t)(u_char* ptr, short attributeName, const char* defaultValue);
-			const auto setAttributeString = (setAttributeString_t)((*(void***)panel)[AFXADDR_GET(cs2_client_CUIPanel_SetAttributeString_vtable_idx)]);
-
-			const auto lifetimeString = getAttributeString(panel, lifeTimeSymbol, "");
-			if (!lifetimeString || strlen(lifetimeString) == 0) continue;
-
-			const auto spawnTimeString = getAttributeString(panel, spawnTimeSymbol, "");
-			if (!spawnTimeString || strlen(spawnTimeString) == 0) continue;
-
-			setAttributeString(panel, lifeTimeSymbol, "0.001");
-			setAttributeString(panel, spawnTimeSymbol, std::to_string(g_CurrentGameCamera.time - 1).c_str());
-			result = true;
-		}
-
-		return result;
+		return false;
 	}
+};
 
-	void printChildren(const char* parentId) {
-		auto parentPanel = ((u_char***)pHudPanel)[0][1];
-		if (!parentPanel) return;
-
-		if (strlen(parentId) > 0) {
-			auto r = findChildInLayoutFile(parentPanel, parentId);
-			if (r) {
-				parentPanel = r;
-			} else {
-				auto r2 = findChildrenInLayoutFileByClassName(parentPanel, parentId);
-				if (!r2.empty()) parentPanel = r2[0]; // could be multiple there
-			}
-		} 
-
-		auto parentPanelId = *(char**)(parentPanel + CS2::PanoramaUIPanel::panelId());
-		auto parentPanel2D = *(CPanel2D**)(parentPanel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
-
-		advancedfx::Message("ClientClass / PanelId:\n");
-		if (0 != parentPanel2D)
-			advancedfx::Message("%s / %s\n", parentPanel2D->getClassName(), parentPanelId);
-		else 
-			advancedfx::Message("%s / %s\n", "null", parentPanelId);
-
-		const auto childrenAddr = parentPanel + CS2::PanoramaUIPanel::children();
-		auto childrenCount = *(int*)childrenAddr;
-		if (0 >= childrenCount || nullptr == ((u_char***)childrenAddr)[1]) {
-			advancedfx::Warning("No children found.\n");
-			return;
-		};
-
-		for (int i = 0; i < childrenCount; ++i) {
-			const auto panel = ((u_char***)childrenAddr)[1][i];
-			const auto panelId = *(char**)(panel + CS2::PanoramaUIPanel::panelId());
-			auto panel2D = *(CPanel2D**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
-
-			if (!panelId && !panel2D) continue;
-
-			if (0 != panel2D)
-				advancedfx::Message("\t%s / %s\n", panel2D->getClassName(), panelId);
-			else 
-				advancedfx::Message("\t%s / %s\n", "null", panelId);
-		}
-
-	}
-
-	std::vector<u_char*> findChildrenInLayoutFileByClassName(u_char* parentPanel, const char* classNameToFind) {
-		std::vector<u_char*> res;
-		if (!parentPanel) return res;
-
-		const auto childrenAddr = parentPanel + CS2::PanoramaUIPanel::children();
-		auto childrenCount = *(int*)childrenAddr;
-		if (0 >= childrenCount || nullptr == ((u_char***)childrenAddr)[1]) return res;
-
-		for (int i = 0; i < childrenCount; ++i) {
-			const auto panel = ((u_char***)childrenAddr)[1][i];
-			auto panel2D = *(CPanel2D**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
-			if (!panel2D) continue;
-
-			auto panelClassName = panel2D->getClassName();
-			if (nullptr == panelClassName) continue;
-
-			if (strcmp(panelClassName, classNameToFind) == 0) res.emplace_back(panel);
-		}
-
-		for (int i = 0; i < childrenCount; ++i) {
-			const auto panel = ((u_char***)childrenAddr)[1][i];
-			auto found = findChildrenInLayoutFileByClassName(panel, classNameToFind);
-			if (!found.empty()) {
-				for (auto i : found) {
-					res.emplace_back(i);
-				}
-			}
-		}
-
-		return res;
-	}
-
-	u_char* findChildInLayoutFile(u_char* parentPanel, const char* idToFind){
-		if (!parentPanel) return nullptr;
-
-		const auto childrenAddr = parentPanel + CS2::PanoramaUIPanel::children();
-		auto childrenCount = *(int*)childrenAddr;
-		if (0 >= childrenCount || nullptr == ((u_char***)childrenAddr)[1]) return nullptr;
-
-		for (int i = 0; i < childrenCount; ++i) {
-			const auto panel = ((u_char***)childrenAddr)[1][i];
-			const auto panelId = *(char**)(panel + CS2::PanoramaUIPanel::panelId());
-			if (!panelId) continue;
-			if (strcmp(panelId, idToFind) == 0) {
-				return panel;
-			};
-		}
-
-		for (int i = 0; i < childrenCount; ++i) {
-			const auto panel = ((u_char***)childrenAddr)[1][i];
-			if (const auto found = findChildInLayoutFile(panel, idToFind)) {
-				return found;
-			}
-		}
-
-		return nullptr;
-	};
+struct DeathMsgColors {
+	DeathMsgColorEntry BorderColor = { false, 0xFF0000E1, 0xFF0000E1 };
+	DeathMsgColorEntry BackgroundColor = { false, 0xA0000000, 0xA0000000 };
+	DeathMsgColorEntry LocalBackgroundColor = { false, 0xE7000000, 0xE7000000 };
+	DeathMsgColorEntry CTcolor = { false, 0xFFE69C6F, 0xFFE69C6F };
+	DeathMsgColorEntry Tcolor = { false, 0xFF54BEEA, 0xFF54BEEA };
 
 	void applyColors() {
-		if (nullptr != BorderColor.pointer) {
-			*(uint32_t*)(BorderColor.pointer + AFXADDR_GET(cs2_panorama_CStylePropertyBorder_m_rgColor_offset) + 4*0) = BorderColor.use ? BorderColor.value : BorderColor.defaultValue;
-			*(uint32_t*)(BorderColor.pointer + AFXADDR_GET(cs2_panorama_CStylePropertyBorder_m_rgColor_offset) + 4*1) = BorderColor.use ? BorderColor.value : BorderColor.defaultValue;
-			*(uint32_t*)(BorderColor.pointer + AFXADDR_GET(cs2_panorama_CStylePropertyBorder_m_rgColor_offset) + 4*2) = BorderColor.use ? BorderColor.value : BorderColor.defaultValue;
-			*(uint32_t*)(BorderColor.pointer + AFXADDR_GET(cs2_panorama_CStylePropertyBorder_m_rgColor_offset) + 4*3) = BorderColor.use ? BorderColor.value : BorderColor.defaultValue;
-		}
-		if (nullptr != LocalBackgroundColor.pointer) {
-			*(uint32_t*)(LocalBackgroundColor.pointer + AFXADDR_GET(cs2_panorama_CStylePropertyBackgroundColor_m_Color_offset)) = LocalBackgroundColor.use ? LocalBackgroundColor.value : LocalBackgroundColor.defaultValue;
-		}	
-		if (nullptr != BackgroundColor.pointer) {
-			*(uint32_t*)(BackgroundColor.pointer + AFXADDR_GET(cs2_panorama_CStylePropertyBackgroundColor_m_Color_offset)) = BackgroundColor.use ? BackgroundColor.value : BackgroundColor.defaultValue;
-		}	
-		if (nullptr != CTcolor.pointer) {
-			*(uint32_t*)(CTcolor.pointer + AFXADDR_GET(cs2_panorama_CStylePropertyForegroundColor_m_Color_offset)) = CTcolor.use ? CTcolor.value : CTcolor.defaultValue;
-		}
-		if (nullptr != Tcolor.pointer) {
-			*(uint32_t*)(Tcolor.pointer + AFXADDR_GET(cs2_panorama_CStylePropertyForegroundColor_m_Color_offset)) = Tcolor.use ? Tcolor.value : Tcolor.defaultValue;
-		}
+		SetDeathNoticeBorderColor(BorderColor.use ? BorderColor.value : BorderColor.defaultValue);
+		SetDeathNoticeLocalBackgroundColor(LocalBackgroundColor.use ? LocalBackgroundColor.value : LocalBackgroundColor.defaultValue);
+		SetDeathNoticeBackgroundColor(BackgroundColor.use ? BackgroundColor.value : BackgroundColor.defaultValue);
+		SetDeathNoticeCTColor(CTcolor.use ? CTcolor.value : CTcolor.defaultValue);
+		SetDeathNoticeTColor(Tcolor.use ? Tcolor.value : Tcolor.defaultValue);
+	}
+} g_DeathMsgColors;
+
+short g_DeathNoticeLifeTimeSymbol = -1;
+short g_DeathNoticeSpawnTimeSymbol = -1;
+
+void initDeathNoticeSymbols() {
+	if (-1 != g_DeathNoticeLifeTimeSymbol) return;
+
+	g_DeathNoticeLifeTimeSymbol = CS2::Panorama::MakeSymbol(0, "Lifetime");
+	if (-1 == g_DeathNoticeLifeTimeSymbol) return;
+
+	g_DeathNoticeSpawnTimeSymbol = CS2::Panorama::MakeSymbol(0, "SpawnTime");
+}
+
+u_char* getDeathnotices() {
+	const auto hudPanel = CS2::Panorama::GetHudPanel();
+	if (!hudPanel) return nullptr;
+	const auto hudDeathNotice = CS2::Panorama::FindChildInLayoutFile(hudPanel, "HudDeathNotice");
+	if (!hudDeathNotice) return nullptr;
+	const auto visibleNotices = CS2::Panorama::FindChildInLayoutFile(hudDeathNotice, "VisibleNotices");
+	if (!visibleNotices) return nullptr;
+
+	return visibleNotices + CS2::PanoramaUIPanel::children();
+}
+
+bool clearDeathnotices() {
+	initDeathNoticeSymbols();
+
+	const auto pDeathnotices = getDeathnotices(); // dunno how to invalidate it, so will get it each time
+	if (nullptr == pDeathnotices) return false;
+
+	if (*(int*)pDeathnotices == 0) return false;
+
+	bool result = false;
+
+	for (int i = 0; i < *(int*)pDeathnotices; i++) {
+		const auto panel = ((u_char***)pDeathnotices)[1][i];
+
+		typedef const char* (__fastcall *getAttributeString_t)(u_char* ptr, short attributeName, const char* defaultValue);
+		const auto getAttributeString = (getAttributeString_t)((*(void***)panel)[AFXADDR_GET(cs2_client_CUIPanel_GetAttributeString_vtable_idx)]);
+
+		typedef void* (__fastcall *setAttributeString_t)(u_char* ptr, short attributeName, const char* defaultValue);
+		const auto setAttributeString = (setAttributeString_t)((*(void***)panel)[AFXADDR_GET(cs2_client_CUIPanel_SetAttributeString_vtable_idx)]);
+
+		const auto lifetimeString = getAttributeString(panel, g_DeathNoticeLifeTimeSymbol, "");
+		if (!lifetimeString || strlen(lifetimeString) == 0) continue;
+
+		const auto spawnTimeString = getAttributeString(panel, g_DeathNoticeSpawnTimeSymbol, "");
+		if (!spawnTimeString || strlen(spawnTimeString) == 0) continue;
+
+		setAttributeString(panel, g_DeathNoticeLifeTimeSymbol, "0.001");
+		setAttributeString(panel, g_DeathNoticeSpawnTimeSymbol, std::to_string(g_CurrentGameCamera.time - 1).c_str());
+		result = true;
 	}
 
-	/*
-	void updateHudPanelStyles() {
-		// currently not required.
-		const auto hudPanel = ((u_char***)pHudPanel)[0][1];
-		if (hudPanel) {
-			// Function is called also in if after refrence to "CUIPanel::AddClassesInternal - apply old dirty styles":
-			// and is also at vtable entry 71 of panorama panel class.
-			void (__fastcall * applyStyleFn)(void *, signed short int) = (void (__fastcall *)(void *, signed short int))((*(void***)hudPanel)[71]);
-			applyStyleFn(hudPanel, 0);
-		}
-	}
-	*/
-
-} g_myPanoramaWrapper;
-
-CON_COMMAND(__mirv_panorama_print_children, "") {
-	const auto arg0 = args->ArgV(0);
-	int argc = args->ArgC();
-
-	if (2 <= argc)
-	{
-		const char * arg1 = args->ArgV(1);
-		g_myPanoramaWrapper.printChildren(arg1);
-	} else {
-		g_myPanoramaWrapper.printChildren("");
-	}
+	return result;
 }
 
 typedef unsigned int (__fastcall *g_Original_hashString_t)(const char* string, unsigned int length, unsigned int lengthXorSeed);
@@ -1135,121 +845,6 @@ void __fastcall handleDeathnotice(u_char* hudDeathNotice, SOURCESDK::CS2::IGameE
 	g_MirvDeathMsgGlobals.activeWrapper = nullptr;
 };
 
-
-typedef int (__fastcall * Panorama_CLayoutFile_LoadFromFile_t)(void * This, const char * pFilePath, unsigned char _unk02);
-typedef unsigned char (__fastcall * Panorama_CStyleProperty_Parse_t)(void * This, void* _unk01, const char * pValueStr);
-typedef void (__fastcall * Panorama_CStyleProperty_Clone_t)(void * This, void * pTarget);
-
-bool g_b_In_Panorama_CLayoutFile_LoadFromFile = false;
-bool g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle = false;
-
-Panorama_CLayoutFile_LoadFromFile_t g_Org_Panorama_CLayoutFile_LoadFromFile = nullptr;
-Panorama_CStyleProperty_Parse_t g_Org_Panorama_CStylePropertyForegroundColor_Parse = nullptr;
-Panorama_CStyleProperty_Parse_t g_Org_Panorama_CStylePropertyBackgroundColor_Parse = nullptr;
-Panorama_CStyleProperty_Parse_t g_Org_Panorama_CStylePropertyBorder_Parse = nullptr;
-
-Panorama_CStyleProperty_Parse_t g_Org_Panorama_CStylePropertyWashColor_Parse = nullptr;
-Panorama_CStyleProperty_Clone_t g_Org_Panorama_CStylePropertyWashColor_Clone = nullptr;
-
-std::set<u_char*> g_pHudReticle_WashColor_T;
-std::set<u_char*> g_pHudReticle_WashColor_CT;
-
-void SetHudReticleWashColorT(uint32_t value) {
-	for(auto it= g_pHudReticle_WashColor_T.begin(); it != g_pHudReticle_WashColor_T.end(); it++) {
-		*(uint32_t*)(*it + AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_m_Color_offset)) = value;
-	}
-}
-
-void SetHudReticleWashColorCT(uint32_t value) {
-	for(auto it= g_pHudReticle_WashColor_CT.begin(); it != g_pHudReticle_WashColor_CT.end(); it++) {
-		*(uint32_t*)(*it + AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_m_Color_offset)) = value;
-	}
-}
-
-int __fastcall My_Panorama_CLayoutFile_LoadFromFile(void * This, const char * pFilePath, unsigned char _unk02) {
-	if(0 == strcmp("panorama\\layout\\hud\\huddeathnotice.xml",pFilePath)) {		
-		g_b_In_Panorama_CLayoutFile_LoadFromFile = true;
-		int result = g_Org_Panorama_CLayoutFile_LoadFromFile(This,pFilePath,_unk02);
-		g_b_In_Panorama_CLayoutFile_LoadFromFile = false;
-		return result;
-	}
-
-	if(0 == strcmp("panorama\\layout\\hud\\hudreticle.xml",pFilePath)) {
-		g_pHudReticle_WashColor_T.clear();
-		g_pHudReticle_WashColor_CT.clear();
-		g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle = true;
-		int result = g_Org_Panorama_CLayoutFile_LoadFromFile(This,pFilePath,_unk02);
-		g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle = false;
-		return result;
-	}
-
-	return g_Org_Panorama_CLayoutFile_LoadFromFile(This,pFilePath,_unk02);
-}
-
-unsigned char __fastcall My_Panorama_CStylePropertyForegroundColor_Parse(void * This, void* _unk01, const char * pValueStr) {
-	unsigned char result = g_Org_Panorama_CStylePropertyForegroundColor_Parse(This,_unk01,pValueStr);
-	if(g_b_In_Panorama_CLayoutFile_LoadFromFile) {
-		if(0 == strcmp(pValueStr,"#6f9ce6")) {
-			g_myPanoramaWrapper.CTcolor.pointer = (u_char*)This;
-		}
-		else if(0 == strcmp(pValueStr,"#eabe54")) {
-			g_myPanoramaWrapper.Tcolor.pointer = (u_char*)This;
-		}		
-	}
-	return result;
-}
-
-unsigned char __fastcall My_Panorama_CStylePropertyBackgroundColor_Parse(void * This, void* _unk01, const char * pValueStr) {
-	unsigned char result = g_Org_Panorama_CStylePropertyBackgroundColor_Parse(This,_unk01,pValueStr);
-	if(g_b_In_Panorama_CLayoutFile_LoadFromFile) {
-		if(0 == strcmp(pValueStr,"#000000a0")) {
-			g_myPanoramaWrapper.BackgroundColor.pointer = (u_char*)This;
-		}
-		else if(0 == strcmp(pValueStr,"#000000e7")) {
-			g_myPanoramaWrapper.LocalBackgroundColor.pointer = (u_char*)This;
-		}		
-	}
-	return result;
-}
-
-unsigned char __fastcall My_Panorama_CStylePropertyBorder_Parse(void * This, void* _unk01, const char * pValueStr) {
-	unsigned char result = g_Org_Panorama_CStylePropertyBorder_Parse(This,_unk01,pValueStr);
-	if(g_b_In_Panorama_CLayoutFile_LoadFromFile) {
-		if(0 == strcmp(pValueStr,"2px solid #e10000")) {
-			g_myPanoramaWrapper.BorderColor.pointer = (u_char*)This;
-		}
-	}
-	return result;
-}
-
-
-unsigned char __fastcall My_Panorama_CStylePropertyWashColor_Parse(void * This, void* _unk01, const char * pValueStr) {
-	unsigned char result = g_Org_Panorama_CStylePropertyWashColor_Parse(This,_unk01,pValueStr);
-	if(g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle) {
-		if(0 == strcmp(pValueStr,"rgb(150, 200, 250)")) {
-			g_pHudReticle_WashColor_CT.emplace((u_char*)This);
-		}
-		else if(0 == strcmp(pValueStr,"#eabe54")) {
-			g_pHudReticle_WashColor_T.emplace((u_char*)This);
-		}		
-	}
-	return result;
-}
-
-void __fastcall My_Panorama_CStylePropertyWashColor_Clone(void * This, void * pTarget) {
-	g_Org_Panorama_CStylePropertyWashColor_Clone(This, pTarget);
-	if(g_b_In_Panorama_CLayoutFile_LoadFromFile_HudReticle) {
-		auto itCT = g_pHudReticle_WashColor_CT.find((u_char*)This);
-		if(itCT != g_pHudReticle_WashColor_CT.end()) {
-			g_pHudReticle_WashColor_CT.emplace((u_char*)pTarget);
-		}
-		auto itT = g_pHudReticle_WashColor_T.find((u_char*)This);
-		if(itT != g_pHudReticle_WashColor_T.end()) {
-			g_pHudReticle_WashColor_T.emplace((u_char*)pTarget);
-		}
-	}
-}
-
 bool getDeathMsgAddrs() {
 	if (0 == AFXADDR_GET(cs2_client_CCSGO_HudDeathNotice_HandlePlayerDeath)
 		|| 0 == AFXADDR_GET(cs2_client_HashString)
@@ -1263,75 +858,9 @@ bool getDeathMsgAddrs() {
 	return true;
 };
 
-bool getPanoramaAddrsFromClient() {
-	if (AFXADDR_INVALID == AFXADDR_GET(cs2_client_CUIPanel_GetAttributeString_vtable_idx)
-		|| AFXADDR_INVALID == AFXADDR_GET(cs2_client_CUIPanel_SetAttributeString_vtable_idx)
-		|| AFXADDR_INVALID == AFXADDR_GET(cs2_client_CUIEngine_MakeSymbol_vtable_idx)
-		|| 0 == AFXADDR_GET(cs2_client_g_pHudPanel)
-		|| 0 == AFXADDR_GET(cs2_client_g_pUIEngine))
-		return false;
-
-	g_myPanoramaWrapper.pHudPanel = (u_char**)AFXADDR_GET(cs2_client_g_pHudPanel);
-	g_myPanoramaWrapper.pUIEngine = (u_char**)AFXADDR_GET(cs2_client_g_pUIEngine);
-
-	return true;
-};
-
-bool getPanoramaAddrs() {
-	if (0 == AFXADDR_GET(cs2_panorama_CLayoutFile_LoadFromFile)
-		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyForegroundColor_Parse)
-		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyBackgroundColor_Parse)
-		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyBorder_Parse)
-		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Clone)
-		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Parse)
-		|| (0 == AFXADDR_GET(cs2_panorama_CStyleSymbol_Resolve) && 0 == AFXADDR_GET(cs2_panorama_g_StylePropertySymbols)))
-		return false;
-
-	g_Org_Panorama_CLayoutFile_LoadFromFile = (Panorama_CLayoutFile_LoadFromFile_t)AFXADDR_GET(cs2_panorama_CLayoutFile_LoadFromFile);
-	g_Org_Panorama_CStylePropertyForegroundColor_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyForegroundColor_Parse);
-	g_Org_Panorama_CStylePropertyBackgroundColor_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyBackgroundColor_Parse);
-	g_Org_Panorama_CStylePropertyBorder_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyBorder_Parse);
-	g_Org_Panorama_CStylePropertyWashColor_Clone = (Panorama_CStyleProperty_Clone_t)AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Clone);
-	g_Org_Panorama_CStylePropertyWashColor_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Parse);
-
-	g_PanoramaStylePropertySymbols.resolve = (StylePropertySymbolMap::Resolve_t)AFXADDR_GET(cs2_panorama_CStyleSymbol_Resolve);
-	g_PanoramaStylePropertySymbols.symbols = (SOURCESDK::CS2::CUtlMap<SOURCESDK::CS2::CUtlString, uint8_t>*)AFXADDR_GET(cs2_panorama_g_StylePropertySymbols);
-
-	g_CreateStyleProperty = (g_CreateStyleProperty_t)AFXADDR_GET(cs2_panorama_CreateStyleProperty);
-	g_DeleteStyleProperty = (g_DeleteStyleProperty_t)AFXADDR_GET(cs2_panorama_DeleteStyleProperty);
-	g_CPanelStyleSetPropertyOwned = (g_CPanelStyleSetPropertyOwned_t)AFXADDR_GET(cs2_panorama_CPanelStyle_SetPropertyOwned);
-
-	return true;
-};
-
-void HookPanorama(HMODULE panoramaDll)
-{
-	if (g_myPanoramaWrapper.hooked) return;
-
-	if (!getPanoramaAddrs()) return;
-
-	DetourTransactionBegin();
-	DetourUpdateThread(GetCurrentThread());
-
-	DetourAttach(&(PVOID&)g_Org_Panorama_CLayoutFile_LoadFromFile, My_Panorama_CLayoutFile_LoadFromFile);
-	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyForegroundColor_Parse, My_Panorama_CStylePropertyForegroundColor_Parse);
-	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyBackgroundColor_Parse, My_Panorama_CStylePropertyBackgroundColor_Parse);
-	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyBorder_Parse, My_Panorama_CStylePropertyBorder_Parse);
-	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyWashColor_Clone, My_Panorama_CStylePropertyWashColor_Clone);
-	DetourAttach(&(PVOID&)g_Org_Panorama_CStylePropertyWashColor_Parse, My_Panorama_CStylePropertyWashColor_Parse);
-
-	if(NO_ERROR != DetourTransactionCommit()) {
-		ErrorBox("Failed to detour panorama functions.");
-		return;
-	}
-
-	g_myPanoramaWrapper.hooked = true;
-};
-
 void HookDeathMsg(HMODULE clientDll) {
 	if (g_MirvDeathMsgGlobals.hooked) return;
 
-	if (!getPanoramaAddrsFromClient()) return;
 	if (!getDeathMsgAddrs()) return;
 
 	DetourTransactionBegin();
@@ -1445,23 +974,23 @@ struct CS2_MirvDeathMsg : MirvDeathMsg {
 					"%s colors %s <option> - Control CT color in death messages.\n"
 					"Current value: %s\n"
 					, arg0, arg2
-					, g_myPanoramaWrapper.CTcolor.use ? g_myPanoramaWrapper.CTcolor.userValue.c_str() : "default"
+					, g_DeathMsgColors.CTcolor.use ? g_DeathMsgColors.CTcolor.userValue.c_str() : "default"
 				);
 				return true;
 			}
 
 			if (4 == argc)
 			{
-				g_myPanoramaWrapper.CTcolor.setColor(args->ArgV(3));
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.CTcolor.setColor(args->ArgV(3));
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 
 			if (7 == argc)
 			{
 				advancedfx::CSubCommandArgs subArgs(args, 3);
-				g_myPanoramaWrapper.CTcolor.setColor(&subArgs);
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.CTcolor.setColor(&subArgs);
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 		}
@@ -1474,23 +1003,23 @@ struct CS2_MirvDeathMsg : MirvDeathMsg {
 					"%s colors %s <option> - Control T color in death messages.\n"
 					"Current value: %s\n"
 					, arg0, arg2
-					, g_myPanoramaWrapper.Tcolor.use ? g_myPanoramaWrapper.Tcolor.userValue.c_str() : "default"
+					, g_DeathMsgColors.Tcolor.use ? g_DeathMsgColors.Tcolor.userValue.c_str() : "default"
 				);
 				return true;
 			}
 
 			if (4 == argc)
 			{
-				g_myPanoramaWrapper.Tcolor.setColor(args->ArgV(3));
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.Tcolor.setColor(args->ArgV(3));
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 
 			if (7 == argc)
 			{
 				advancedfx::CSubCommandArgs subArgs(args, 3);
-				g_myPanoramaWrapper.Tcolor.setColor(&subArgs);
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.Tcolor.setColor(&subArgs);
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 		}
@@ -1503,23 +1032,23 @@ struct CS2_MirvDeathMsg : MirvDeathMsg {
 					"%s colors %s <option> - Control border color of local player in death messages.\n"
 					"Current value: %s\n"
 					, arg0, arg2
-					, g_myPanoramaWrapper.BorderColor.use ? g_myPanoramaWrapper.BorderColor.userValue.c_str() : "default"
+					, g_DeathMsgColors.BorderColor.use ? g_DeathMsgColors.BorderColor.userValue.c_str() : "default"
 				);
 				return true;
 			}
 
 			if (4 == argc)
 			{
-				g_myPanoramaWrapper.BorderColor.setColor(args->ArgV(3));
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.BorderColor.setColor(args->ArgV(3));
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 
 			if (7 == argc)
 			{
 				advancedfx::CSubCommandArgs subArgs(args, 3);
-				g_myPanoramaWrapper.BorderColor.setColor(&subArgs);
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.BorderColor.setColor(&subArgs);
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 		}
@@ -1532,7 +1061,7 @@ struct CS2_MirvDeathMsg : MirvDeathMsg {
 					"%s colors %s <option> - Control background color of death messages.\n"
 					"Current value: %s\n"
 					, arg0, arg2
-					, g_myPanoramaWrapper.BackgroundColor.use ? g_myPanoramaWrapper.BackgroundColor.userValue.c_str() : "default"
+					, g_DeathMsgColors.BackgroundColor.use ? g_DeathMsgColors.BackgroundColor.userValue.c_str() : "default"
 				);
 
 				return true;
@@ -1540,16 +1069,16 @@ struct CS2_MirvDeathMsg : MirvDeathMsg {
 
 			if (4 == argc)
 			{
-				g_myPanoramaWrapper.BackgroundColor.setColor(args->ArgV(3));
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.BackgroundColor.setColor(args->ArgV(3));
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 
 			if (7 == argc)
 			{
 				advancedfx::CSubCommandArgs subArgs(args, 3);
-				g_myPanoramaWrapper.BackgroundColor.setColor(&subArgs);
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.BackgroundColor.setColor(&subArgs);
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 		}
@@ -1562,7 +1091,7 @@ struct CS2_MirvDeathMsg : MirvDeathMsg {
 					"%s colors %s <option> - Control background color of local player.\n"
 					"Current value: %s\n"
 					, arg0, arg2
-					, g_myPanoramaWrapper.LocalBackgroundColor.use ? g_myPanoramaWrapper.LocalBackgroundColor.userValue.c_str() : "default"
+					, g_DeathMsgColors.LocalBackgroundColor.use ? g_DeathMsgColors.LocalBackgroundColor.userValue.c_str() : "default"
 				);
 
 				return true;
@@ -1570,16 +1099,16 @@ struct CS2_MirvDeathMsg : MirvDeathMsg {
 
 			if (4 == argc)
 			{
-				g_myPanoramaWrapper.LocalBackgroundColor.setColor(args->ArgV(3));
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.LocalBackgroundColor.setColor(args->ArgV(3));
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 
 			if (7 == argc)
 			{
 				advancedfx::CSubCommandArgs subArgs(args, 3);
-				g_myPanoramaWrapper.LocalBackgroundColor.setColor(&subArgs);
-				g_myPanoramaWrapper.applyColors();
+				g_DeathMsgColors.LocalBackgroundColor.setColor(&subArgs);
+				g_DeathMsgColors.applyColors();
 				return true;
 			}
 		}
@@ -1611,7 +1140,7 @@ bool mirvDeathMsg_Console(advancedfx::ICommandArgs* args)
 		const char * arg1 = args->ArgV(1);
 		if (0 == _stricmp("clear", arg1))
 		{
-			auto result = g_myPanoramaWrapper.clearDeathnotices();
+			clearDeathnotices();
 			return true;
 		} else
 		if (0 == _stricmp("filter", arg1))
@@ -1687,161 +1216,4 @@ CON_COMMAND(mirv_deathmsg, "controls death notification options")
 {
 	mirvDeathMsg_Console(args);
 };
-
-enum panelMatchType {
-	ID = 0,
-	CLASS_NAME
-};
-
-struct Style_Console {
-	std::string name;
-	std::string value;
-};
-
-void applyStyleProperty_Console(IWrpCommandArgs * args) {
-	int argc = args->ArgC();
-	const char * arg0 = args->ArgV(0);
-
-	panelMatchType matchType = panelMatchType::ID;
-	std::string panelId = "";
-
-	std::vector<Style_Console> styles;
-
-	bool resetAll = false;
-	std::vector<std::string> resetStyles;
-
-	for (int i = 1; i < argc; ++i)
-	{
-		const char * argI = args->ArgV(i);
-		if (0 == _stricmp(argI, "reset"))
-		{
-			resetAll = true;
-		}
-		else if (StringIBeginsWith(argI, "reset="))
-		{
-			std::string list = argI + strlen("reset=");
-			size_t start = 0;
-			while (start <= list.size()) {
-				size_t end = list.find(',', start);
-				if (end == std::string::npos) end = list.size();
-				if (end > start) resetStyles.emplace_back(list.substr(start, end - start));
-				start = end + 1;
-			}
-		}
-		else if (StringIBeginsWith(argI, "panelId="))
-		{
-			panelId = argI + strlen("panelId=");
-			matchType = panelMatchType::ID;
-		}
-		else if (StringIBeginsWith(argI, "panelClassName="))
-		{
-			panelId = argI + strlen("panelClassName=");
-			matchType = panelMatchType::CLASS_NAME;
-		}
-		else if (const char * value = strchr(argI, '='))
-		{
-			styles.emplace_back(Style_Console{std::string(argI, value), value + 1});
-		}
-		else
-		{
-			advancedfx::Warning("Expected <property>=<value>, got: %s\n", argI);
-			return;
-		}
-	}
-
-	if (panelId.empty()) {
-		advancedfx::Warning("panelId / panelClassName cannot be empty.\n");
-		return;
-	}
-
-	if (styles.empty() && !resetAll && resetStyles.empty()) {
-		advancedfx::Warning("Did not match any style property.\n");
-		return;
-	}
-
-	auto parentPanel = ((u_char***)g_myPanoramaWrapper.pHudPanel)[0][1];
-	if (!parentPanel) {
-		advancedfx::Warning("Root panel is 0\n");
-		return;
-	}
-
-	std::vector<u_char*> targetPanels;
-	if (matchType == panelMatchType::ID) {
-		if (auto targetPanel = g_myPanoramaWrapper.findChildInLayoutFile(parentPanel, panelId.c_str()))
-			targetPanels.emplace_back(targetPanel);
-	} else if (matchType == panelMatchType::CLASS_NAME) {
-		targetPanels = g_myPanoramaWrapper.findChildrenInLayoutFileByClassName(parentPanel, panelId.c_str());
-	}
-
-	if (targetPanels.empty()) {
-		advancedfx::Warning("Could not find panel %s\n", panelId.c_str());
-		return;
-	}
-
-	if (resetAll) {
-		for (auto panel : targetPanels) {
-			((CUIPanel*)panel)->clearAllStyles();
-		}
-	}
-
-	for (auto & name : resetStyles) {
-		for (auto panel : targetPanels) {
-			if (!((CUIPanel*)panel)->clearStyle(name.c_str())) break;
-		}
-	}
-
-	for (auto & style : styles) {
-		for (auto panel : targetPanels) {
-			if (!((CUIPanel*)panel)->setStyle(style.name.c_str(), style.value.c_str())) break;
-		}
-	}
-}
-
-CON_COMMAND(mirv_panorama, "")
-{
-	const auto arg0 = args->ArgV(0);
-	int argc = args->ArgC();
-
-	if (2 <= argc)
-	{
-		const char * arg1 = args->ArgV(1);
-
-		if (0 == _stricmp("panelStyle", arg1)) {
-			if (3 <= argc) {
-				CSubWrpCommandArgs subArgs(args, 2);
-				applyStyleProperty_Console(&subArgs);
-			} else {
-				advancedfx::Message(
-					"%s %s panelStyle <option> <option>\n"
-					"Where <option> at least 2 arguments are required: panelId or class and property to set.\n"
-					"%s %s:\n"
-					"\tpanelId=<str>\n"
-					"\tpanelClassName=<str>\n"
-					"\t<property>=<value> - Any Panorama CSS property, value as in a .css files. Quote it if it contains spaces.\n"
-					"\treset - Remove all styles set from code.\n"
-					"\treset=<property> | <property1>,<property2>... - Remove only the listed styles set from code.\n"
-					"Resets are applied before setting new values.\n"
-					"Examples:\n"
-					"%s %s panelId=trueview_row opacity=0\n"
-					"%s %s panelClassName=HudPerfStatsBasics opacity=0\n"
-					"%s %s panelId=trueview_row reset=opacity,color // Reset only opacity and color\n"
-					"%s %s panelId=trueview_row reset opacity=0 // Reset all and set opacity\n"
-					"Warning: if matching by className the style would be applied to all instances.\n"
-					, arg0, arg1
-					, arg0, arg1
-					, arg0, arg1
-					, arg0, arg1
-					, arg0, arg1
-					, arg0, arg1
-				);
-			}
-			return;
-		}
-	}
-
-	advancedfx::Message(
-		"%s panelStyle [...] - Set or reset style for specific panorama panel.\n"
-		, arg0
-	);
-}
 

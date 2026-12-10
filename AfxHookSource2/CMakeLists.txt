@@ -236,6 +236,9 @@ target_sources(${PROJECT_NAME} PRIVATE
 	DeathMsg.cpp
 	DeathMsg.h
 
+	Panorama.cpp
+	Panorama.h
+
     GameEvents.cpp
     GameEvents.h
 

@@ -15,6 +15,7 @@
 #include "ViewModel.h"
 #include "Globals.h"
 #include "DeathMsg.h"
+#include "Panorama.h"
 #include "ReplaceName.h"
 #include "SchemaSystem.h"
 #include "SceneSystem.h"
@@ -2121,6 +2122,8 @@ void LibraryHooksW(HMODULE hModule, LPCWSTR lpLibFileName)
 		HookMirvCommands(hModule);
 
 		HookViewmodel(hModule);
+
+		HookPanoramaClient(hModule);
 
 		HookDeathMsg(hModule);
 

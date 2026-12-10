@@ -142,7 +142,6 @@ AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_pClientPanel_offset)
 AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_pchID_offset)
 AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_vecChildren_offset)
 AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_PanelStyle_offset)
-AFXADDR_DEF_INVALID(cs2_client_CUIPanel_m_Flags_offset)
 AFXADDR_DEF_INVALID(cs2_client_CViewSetup_m_nWidth_offset)
 AFXADDR_DEF_INVALID(cs2_client_CViewSetup_m_nHeight_offset)
 AFXADDR_DEF_INVALID(cs2_client_CViewSetup_m_flFov_offset)
@@ -1110,14 +1109,12 @@ LAB_1809a7de1
 	AFXADDR_SET(cs2_client_SmokeConstantBuffer_count_offset, 0x9b0);
 	AFXADDR_SET(cs2_client_SmokeConstantBuffer_perSmokeValue_offset, 0x508);
 
-	// Panorama (credit https://github.com/danielkrupinski/Osiris)
-	// Of the class returned by cs2_client_CPanel2D_GetClientClass_vtable_idx.
+	// credit https://github.com/danielkrupinski/Osiris
 	AFXADDR_SET(cs2_client_CPanel2D_ClientClass_pszName_offset, 0x8);
 	AFXADDR_SET(cs2_client_CUIPanel_m_pClientPanel_offset, 0x8); // CPanel2D *
 	AFXADDR_SET(cs2_client_CUIPanel_m_pchID_offset, 0x10);
 	AFXADDR_SET(cs2_client_CUIPanel_m_vecChildren_offset, 0x28);
 	AFXADDR_SET(cs2_client_CUIPanel_m_PanelStyle_offset, 0x68);
-	AFXADDR_SET(cs2_client_CUIPanel_m_Flags_offset, 0x11c);
 
 	// CViewSetup, see cs2_client_CViewRender_SetUpView_IsPlayingDemo.
 	AFXADDR_SET(cs2_client_CViewSetup_m_nWidth_offset, 0x434);
