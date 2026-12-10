@@ -21,14 +21,19 @@
 // for some of the panorama related code
 
 typedef uint8_t CStyleSymbol;
+
 struct CStyleProperty {
 	const char* GetDescription(CStyleSymbol sym) {
 		typedef const char* (__fastcall *fn_t)(void* This, CStyleSymbol sym);
 		return ((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CStyleProperty_GetDescription_vtable_idx)])(this, sym);
 	}
+
+	bool ParseValue (CStyleSymbol symbol, const char* value) {
+		typedef bool (__fastcall * fn_t)(void * This, CStyleSymbol symbol, const char* value);
+		return ((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CStyleProperty_Parse_vtable_idx)])(this, symbol, value);
+	}
 };
 
-typedef bool (__fastcall * g_CStylePropertyParse_t)(void * This, uint8_t symbol, const char* value);
 typedef void (__fastcall * g_CPanelStyleSetPropertyOwned_t)(void * This, void * property);
 typedef void (__fastcall * g_CPanelStyleClearProperty_t)(void * This, uint8_t symbol);
 typedef void (__fastcall * g_CPanelStyleClearAllProperties_t)(void * This);
@@ -111,7 +116,7 @@ struct CPanel2D {
 struct StylePropertySymbolMap {
     typedef uint8_t* (__fastcall *Resolve_t)(uint8_t* out, const char* stylePropertyName);
 
-    uint8_t findSymbol(const char* stylePropertyName) {
+    CStyleSymbol findSymbol(const char* stylePropertyName) {
         if (resolve) {
             uint8_t result = 0xFF;
             resolve(&result, stylePropertyName);
@@ -200,9 +205,7 @@ struct CUIPanel {
 			return false;
 		}
 
-		auto parse = (g_CStylePropertyParse_t)(*(void***)property)[AFXADDR_GET(cs2_panorama_CStyleProperty_Parse_vtable_idx)];
-
-		if (!parse(property, symbol, value)) {
+		if (!property->ParseValue(symbol, value)) {
 			factory->FreeStyleProperty(property);
 			advancedfx::Warning("Invalid value for style property '%s': %s\n", name, value);
 			return false;
