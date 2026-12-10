@@ -31,11 +31,21 @@
 // doing it messy way here for now because lazy
 
 // credit https://github.com/danielkrupinski/Osiris
+// for some of the panorama related code
 
-void* g_CStylePropertyOpacity_vtable = 0;
+typedef void * (__fastcall * g_CreateStyleProperty_t)(uint8_t symbol);
+typedef void (__fastcall * g_DeleteStyleProperty_t)(void * property);
+typedef bool (__fastcall * g_CStylePropertyParse_t)(void * This, uint8_t symbol, const char* value);
+typedef void (__fastcall * g_CPanelStyleSetPropertyOwned_t)(void * This, void * property);
+typedef void (__fastcall * g_CPanelStyleClearProperty_t)(void * This, uint8_t symbol);
+typedef void (__fastcall * g_CPanelStyleClearAllProperties_t)(void * This);
+typedef void (__fastcall * g_CUIPanelApplyStyles_t)(void * This, bool applyChildren);
+typedef void (__fastcall * g_CUIPanelAfterStylesApplied_t)(void * This, bool changed, uint8_t repaintLevel, bool children, bool applyChildStyles);
+typedef void (__fastcall * g_CUIPanelMarkLayoutDirty_t)(void * This);
 
-typedef void(__fastcall *g_CPanelStyleSetStyleProperty_t)(void* This, void* property, bool transition);
-g_CPanelStyleSetStyleProperty_t g_CPanelStyleSetStyleProperty = nullptr;
+g_CreateStyleProperty_t g_CreateStyleProperty = nullptr;
+g_DeleteStyleProperty_t g_DeleteStyleProperty = nullptr;
+g_CPanelStyleSetPropertyOwned_t g_CPanelStyleSetPropertyOwned = nullptr;
 
 struct CPanel2D {
 	const char* getClassName() {
@@ -86,51 +96,63 @@ CON_COMMAND(__mirv_panorama_dump_style_symbols, "") {
 	}
 }
 
-struct StylePropertyOpacity {
-	void* vtable;
-	uint8_t id;
-	bool disallowTransition = false;
-	u_char pad[0x6];
-	float value;
-
-	StylePropertyOpacity() {} 
-
-	StylePropertyOpacity(void* vt, uint8_t i, float v) 
-		: vtable(vt), id(i), value(v) {}
-
-};
-
-bool makeOpacityProperty(StylePropertyOpacity* out, float value) {
-	auto id = g_PanoramaStylePropertySymbols.findSymbol("opacity");
-	if (g_CStylePropertyOpacity_vtable == nullptr || id == 0xFF) return false;
-
-	*out = StylePropertyOpacity { g_CStylePropertyOpacity_vtable, id, value};
-
-	return true;
-}
-
 struct CUIPanel {
-	bool setOpacity(float value) {
-		if (nullptr == g_CPanelStyleSetStyleProperty) return false;
+	bool setStyle(const char* name, const char* value) {
+		if (!g_CreateStyleProperty || !g_DeleteStyleProperty || !g_CPanelStyleSetPropertyOwned) {
+			advancedfx::Warning("Cannot set style.\n");
+			return false;
+		}
 
-		auto style = (u_char*)(this + CS2::PanoramaUIPanel::panelStyle());
+		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(name);
+		void* property = symbol == 0xFF ? nullptr : g_CreateStyleProperty(symbol);
 
-		StylePropertyOpacity styleProp;
-		if (!makeOpacityProperty(&styleProp, value)) return false;
+		if (!property) {
+			advancedfx::Warning("Unknown style property '%s'.\n", name);
+			return false;
+		}
 
-		g_CPanelStyleSetStyleProperty(style, &styleProp, true);
+		auto parse = (g_CStylePropertyParse_t)(*(void***)property)[AFXADDR_GET(cs2_panorama_CStyleProperty_Parse_vtable_idx)];
 
+		if (!parse(property, symbol, value)) {
+			g_DeleteStyleProperty(property);
+			advancedfx::Warning("Invalid value for style property '%s': %s\n", name, value);
+			return false;
+		}
+
+		g_CPanelStyleSetPropertyOwned((u_char*)this + CS2::PanoramaUIPanel::panelStyle(), property);
 		return true;
+	}
+
+	bool clearStyle(const char* name) {
+		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(name);
+
+		if (symbol == 0xFF) {
+			advancedfx::Warning("Unknown style property '%s'.\n", name);
+			return false;
+		}
+
+		void* style = (u_char*)this + CS2::PanoramaUIPanel::panelStyle();
+		((g_CPanelStyleClearProperty_t)(*(void***)style)[AFXADDR_GET(cs2_panorama_CPanelStyle_ClearProperty_vtable_idx)])(style, symbol);
+		applyStyles();
+		return true;
+	}
+
+	void clearAllStyles() {
+		void* style = (u_char*)this + CS2::PanoramaUIPanel::panelStyle();
+		((g_CPanelStyleClearAllProperties_t)(*(void***)style)[AFXADDR_GET(cs2_panorama_CPanelStyle_ClearAllProperties_vtable_idx)])(style);
+		applyStyles();
+	}
+
+	void applyStyles() {
+		((g_CUIPanelApplyStyles_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_ApplyStyles_vtable_idx)])(this, true);
+
+		((g_CUIPanelAfterStylesApplied_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_AfterStylesApplied_vtable_idx)])(this, true, 0, true, false);
+
+		((g_CUIPanelMarkLayoutDirty_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CUIPanel_MarkLayoutDirty_vtable_idx)])(this);
 	}
 };
 
 currentGameCamera g_CurrentGameCamera;
-
-namespace CS2 {
-	namespace PanoramaPanelStyle {
-		ptrdiff_t setPanelStyleProperty = 0;
-	}
-};
 
 struct PlayerInfo {
 	char* name;
@@ -1262,7 +1284,6 @@ bool getPanoramaAddrs() {
 		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyBorder_Parse)
 		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Clone)
 		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Parse)
-		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyOpacity_vtable)
 		|| (0 == AFXADDR_GET(cs2_panorama_CStyleSymbol_Resolve) && 0 == AFXADDR_GET(cs2_panorama_g_StylePropertySymbols)))
 		return false;
 
@@ -1272,12 +1293,13 @@ bool getPanoramaAddrs() {
 	g_Org_Panorama_CStylePropertyBorder_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyBorder_Parse);
 	g_Org_Panorama_CStylePropertyWashColor_Clone = (Panorama_CStyleProperty_Clone_t)AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Clone);
 	g_Org_Panorama_CStylePropertyWashColor_Parse = (Panorama_CStyleProperty_Parse_t)AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Parse);
-	g_CStylePropertyOpacity_vtable = (void**)AFXADDR_GET(cs2_panorama_CStylePropertyOpacity_vtable);
 
 	g_PanoramaStylePropertySymbols.resolve = (StylePropertySymbolMap::Resolve_t)AFXADDR_GET(cs2_panorama_CStyleSymbol_Resolve);
 	g_PanoramaStylePropertySymbols.symbols = (SOURCESDK::CS2::CUtlMap<SOURCESDK::CS2::CUtlString, uint8_t>*)AFXADDR_GET(cs2_panorama_g_StylePropertySymbols);
 
-	g_CPanelStyleSetStyleProperty = (g_CPanelStyleSetStyleProperty_t)AFXADDR_GET(cs2_panorama_CPanelStyle_SetStyleProperty);
+	g_CreateStyleProperty = (g_CreateStyleProperty_t)AFXADDR_GET(cs2_panorama_CreateStyleProperty);
+	g_DeleteStyleProperty = (g_DeleteStyleProperty_t)AFXADDR_GET(cs2_panorama_DeleteStyleProperty);
+	g_CPanelStyleSetPropertyOwned = (g_CPanelStyleSetPropertyOwned_t)AFXADDR_GET(cs2_panorama_CPanelStyle_SetPropertyOwned);
 
 	return true;
 };
@@ -1671,20 +1693,42 @@ enum panelMatchType {
 	CLASS_NAME
 };
 
+struct Style_Console {
+	std::string name;
+	std::string value;
+};
+
 void applyStyleProperty_Console(IWrpCommandArgs * args) {
 	int argc = args->ArgC();
 	const char * arg0 = args->ArgV(0);
 
 	panelMatchType matchType = panelMatchType::ID;
 	std::string panelId = "";
-	// TODO: match by property type, when add new ones
-	bool didMatchProperty = false;
-	float opacity = 0;
+
+	std::vector<Style_Console> styles;
+
+	bool resetAll = false;
+	std::vector<std::string> resetStyles;
 
 	for (int i = 1; i < argc; ++i)
 	{
 		const char * argI = args->ArgV(i);
-		if (StringIBeginsWith(argI, "panelId="))
+		if (0 == _stricmp(argI, "reset"))
+		{
+			resetAll = true;
+		}
+		else if (StringIBeginsWith(argI, "reset="))
+		{
+			std::string list = argI + strlen("reset=");
+			size_t start = 0;
+			while (start <= list.size()) {
+				size_t end = list.find(',', start);
+				if (end == std::string::npos) end = list.size();
+				if (end > start) resetStyles.emplace_back(list.substr(start, end - start));
+				start = end + 1;
+			}
+		}
+		else if (StringIBeginsWith(argI, "panelId="))
 		{
 			panelId = argI + strlen("panelId=");
 			matchType = panelMatchType::ID;
@@ -1694,19 +1738,23 @@ void applyStyleProperty_Console(IWrpCommandArgs * args) {
 			panelId = argI + strlen("panelClassName=");
 			matchType = panelMatchType::CLASS_NAME;
 		}
-		else if (StringIBeginsWith(argI, "opacity="))
+		else if (const char * value = strchr(argI, '='))
 		{
-			opacity = float(atof(argI + strlen("opacity=")));
-			didMatchProperty = true;
+			styles.emplace_back(Style_Console{std::string(argI, value), value + 1});
+		}
+		else
+		{
+			advancedfx::Warning("Expected <property>=<value>, got: %s\n", argI);
+			return;
 		}
 	}
 
 	if (panelId.empty()) {
-		advancedfx::Warning("PanelId cannot be empty.\n");
+		advancedfx::Warning("panelId / panelClassName cannot be empty.\n");
 		return;
 	}
 
-	if (!didMatchProperty) {
+	if (styles.empty() && !resetAll && resetStyles.empty()) {
 		advancedfx::Warning("Did not match any style property.\n");
 		return;
 	}
@@ -1717,27 +1765,34 @@ void applyStyleProperty_Console(IWrpCommandArgs * args) {
 		return;
 	}
 
-
+	std::vector<u_char*> targetPanels;
 	if (matchType == panelMatchType::ID) {
-		u_char* targetPanel = g_myPanoramaWrapper.findChildInLayoutFile(parentPanel, panelId.c_str());
-
-		if (0 == targetPanel) {
-			advancedfx::Warning("Could not find panel %s\n", panelId.c_str());
-			return;
-		}
-
-		auto res = ((CUIPanel*)targetPanel)->setOpacity(std::clamp(opacity, 0.0f, 1.0f));
-		if (!res) {
-			advancedfx::Warning("Could not set opacity property for %s\n", panelId.c_str());
-		}
+		if (auto targetPanel = g_myPanoramaWrapper.findChildInLayoutFile(parentPanel, panelId.c_str()))
+			targetPanels.emplace_back(targetPanel);
 	} else if (matchType == panelMatchType::CLASS_NAME) {
-		auto foundPanels = g_myPanoramaWrapper.findChildrenInLayoutFileByClassName(parentPanel, panelId.c_str());
-		if (foundPanels.empty()) {
-			advancedfx::Warning("Could not find panels with className %s\n", panelId.c_str());
-		} else {
-			for (auto panel : foundPanels) {
-				((CUIPanel*)panel)->setOpacity(std::clamp(opacity, 0.0f, 1.0f));
-			}
+		targetPanels = g_myPanoramaWrapper.findChildrenInLayoutFileByClassName(parentPanel, panelId.c_str());
+	}
+
+	if (targetPanels.empty()) {
+		advancedfx::Warning("Could not find panel %s\n", panelId.c_str());
+		return;
+	}
+
+	if (resetAll) {
+		for (auto panel : targetPanels) {
+			((CUIPanel*)panel)->clearAllStyles();
+		}
+	}
+
+	for (auto & name : resetStyles) {
+		for (auto panel : targetPanels) {
+			if (!((CUIPanel*)panel)->clearStyle(name.c_str())) break;
+		}
+	}
+
+	for (auto & style : styles) {
+		for (auto panel : targetPanels) {
+			if (!((CUIPanel*)panel)->setStyle(style.name.c_str(), style.value.c_str())) break;
 		}
 	}
 }
@@ -1762,11 +1817,18 @@ CON_COMMAND(mirv_panorama, "")
 					"%s %s:\n"
 					"\tpanelId=<str>\n"
 					"\tpanelClassName=<str>\n"
-					"\topacity=<fValue>\n"
-					"Example:\n"
+					"\t<property>=<value> - Any Panorama CSS property, value as in a .css files. Quote it if it contains spaces.\n"
+					"\treset - Remove all styles set from code.\n"
+					"\treset=<property> | <property1>,<property2>... - Remove only the listed styles set from code.\n"
+					"Resets are applied before setting new values.\n"
+					"Examples:\n"
 					"%s %s panelId=trueview_row opacity=0\n"
 					"%s %s panelClassName=HudPerfStatsBasics opacity=0\n"
+					"%s %s panelId=trueview_row reset=opacity,color // Reset only opacity and color\n"
+					"%s %s panelId=trueview_row reset opacity=0 // Reset all and set opacity\n"
 					"Warning: if matching by className the style would be applied to all instances.\n"
+					, arg0, arg1
+					, arg0, arg1
 					, arg0, arg1
 					, arg0, arg1
 					, arg0, arg1
@@ -1778,7 +1840,7 @@ CON_COMMAND(mirv_panorama, "")
 	}
 
 	advancedfx::Message(
-		"%s panelStyle [...] - Set style for specific panorama panel.\n"
+		"%s panelStyle [...] - Set or reset style for specific panorama panel.\n"
 		, arg0
 	);
 }
