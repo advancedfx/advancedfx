@@ -21,7 +21,12 @@
 // for some of the panorama related code
 
 typedef uint8_t CStyleSymbol;
-struct CStyleProperty {};
+struct CStyleProperty {
+	const char* GetDescription(CStyleSymbol sym) {
+		typedef const char* (__fastcall *fn_t)(void* This, CStyleSymbol sym);
+		return ((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_CStyleProperty_GetDescription_vtable_idx)])(this, sym);
+	}
+};
 
 typedef bool (__fastcall * g_CStylePropertyParse_t)(void * This, uint8_t symbol, const char* value);
 typedef void (__fastcall * g_CPanelStyleSetPropertyOwned_t)(void * This, void * property);
@@ -127,10 +132,29 @@ struct StylePropertySymbolMap {
     SOURCESDK::CS2::CUtlMap<SOURCESDK::CS2::CUtlString, uint8_t>* symbols = nullptr;
 } g_PanoramaStylePropertySymbols;
 
-CON_COMMAND(__mirv_panorama_dump_style_symbols, "") {
+void helpStyles_Console(const char* styleName) {
 	auto factory = IUIStyleFactory::GetFactory();
 	if (!factory) {
 		advancedfx::Warning("AFXWARNING: Panorama style factory is unavailable.\n");
+		return;
+	}
+
+	if (nullptr != styleName) {
+		auto symbol = g_PanoramaStylePropertySymbols.findSymbol(styleName);
+		CStyleProperty* property = symbol == 0xFF ? nullptr : factory->CreateStyleProperty(symbol);
+		if (!property) {
+			advancedfx::Warning("Unknown style property '%s'.\n", styleName);
+			return;
+		}
+
+		const char* desc = property->GetDescription(symbol);
+		if (nullptr != desc) {
+			advancedfx::Message("%s\n", desc);
+		} else {
+			advancedfx::Message("No description available\n");
+		}
+
+		factory->FreeStyleProperty(property);
 		return;
 	}
 
@@ -722,10 +746,27 @@ CON_COMMAND(mirv_panorama, "")
 			}
 			return;
 		}
+		else if (0 == _stricmp("help", arg1)) {
+			if (3 <= argc) {
+				const char * arg2 = args->ArgV(2);
+				if (0 == _stricmp("styles", arg2)) {
+					helpStyles_Console(4 <= argc ? args->ArgV(3) : nullptr);
+					return;
+				}
+			}
+			advancedfx::Message(
+				"%s help styles - List available panorama style properties.\n"
+				"%s help styles <property> - Print description for a specific style property.\n"
+				, arg0, arg0
+			);
+			return;
+		}
 	}
 
 	advancedfx::Message(
 		"%s panelStyle [...] - Set or reset style for specific panorama panel.\n"
+		"%s help [...] - Print help.\n"
+		, arg0
 		, arg0
 	);
 }

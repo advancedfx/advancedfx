@@ -166,6 +166,7 @@ AFXADDR_DEF_INVALID(cs2_panorama_IUIStyleFactory_CreateStyleProperty_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_panorama_IUIStyleFactory_FreeStyleProperty_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_panorama_IUIStyleFactory_GetSortedPropertyAndAliasNames_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_panorama_CStyleProperty_Parse_vtable_idx)
+AFXADDR_DEF_INVALID(cs2_panorama_CStyleProperty_GetDescription_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_panorama_CPanelStyle_ClearProperty_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_panorama_CPanelStyle_ClearAllProperties_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_panorama_CUIPanel_ApplyStyles_vtable_idx)
@@ -1150,6 +1151,10 @@ void Addresses_InitPanoramaDll(AfxAddr panoramaDll) {
 	// cVar1 = (**(code **)(*plVar6 + 0x30))(plVar6,bVar13,local_428);
 	// if (cVar1 == '\0') {
 	AFXADDR_SET(cs2_panorama_CStyleProperty_Parse_vtable_idx, CStyleProperty_Parse_vtable_idx);
+
+	// called in dump_panorama_css_properties, references "=== %s ===\n"
+	//   uVar7 = (**(code **)(*plVar4 + 0x60))(plVar4, uVar9 & 0xff);
+	AFXADDR_SET(cs2_panorama_CStyleProperty_GetDescription_vtable_idx, 12);
 
 	if (AfxAddr addr = FindVtableFn(panoramaDll, ".?AVCStylePropertyForegroundColor@panorama@@", CStyleProperty_Parse_vtable_idx))
 		AFXADDR_SET(cs2_panorama_CStylePropertyForegroundColor_Parse, addr);
