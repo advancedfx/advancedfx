@@ -226,6 +226,7 @@ private:
 	double m_RollValue = 0.0;
 	int m_Height = 1;
 	unsigned int m_HostFrameCount = 0;
+	bool m_bDrawingHud = false;
 	bool m_HudDrawnInFrame = false;
 	unsigned int m_LastCamFrameMid = 0;
 	unsigned int m_LastCamFrameLeft = 0;
