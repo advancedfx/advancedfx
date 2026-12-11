@@ -9,17 +9,16 @@
 #include <Windows.h>
 #include "../../../shared/AfxDetours.h"
 
-bool g_In_R_DrawEntitiesOnList = false;
-
 // BEGIN SteamLegacy only
 typedef void (*R_DrawEntitiesOnList_t) (void);
 R_DrawEntitiesOnList_t g_Old_R_DrawEntitiesOnList = 0;
 
+/**
+ * @remarks Some entities might draw outside the logic when using dem_forcehltv
+ */
 void New_R_DrawEntitiesOnList (void)
 {
-	g_In_R_DrawEntitiesOnList = true;
 	g_Old_R_DrawEntitiesOnList();
-	g_In_R_DrawEntitiesOnList = false;
 
 	Draw_SV_Hitboxes();
 }
@@ -31,8 +30,10 @@ void New_R_DrawEntitiesOnList (void)
 void * g_Old_R_DrawEntitiesOnList_In = nullptr;
 void * g_Old_R_DrawEntitiesOnList_Out = nullptr;
 
+/**
+ * @remarks Some entities might draw outside the logic when using dem_forcehltv
+ */
 void __cdecl On_R_DrawEtitiesOnList_In() {
-	g_In_R_DrawEntitiesOnList = true;
 }
 
 void __declspec(naked) Touring_R_DrawEntitiesOnList_In() {
@@ -46,9 +47,10 @@ void __declspec(naked) Touring_R_DrawEntitiesOnList_In() {
 	__asm jmp g_Old_R_DrawEntitiesOnList_In
 }
 
+/**
+ * @remarks Some entities might draw outside the logic when using dem_forcehltv
+ */
 void __cdecl On_R_DrawEtitiesOnList_Out() {
-	g_In_R_DrawEntitiesOnList = false;
-
 	Draw_SV_Hitboxes();
 }
 

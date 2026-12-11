@@ -658,6 +658,8 @@ Filming::MATTE_STAGE Filming::GetMatteStage()
 
 void Filming::OnHudBeginEvent()
 {
+	m_bDrawingHud = true;
+
 	//MessageBox(NULL,"IN","HUD Event",MB_OK);
 	switch(giveHudRqState())
 	{
@@ -675,6 +677,7 @@ void Filming::OnHudBeginEvent()
 
 bool Filming::OnHudEndEvent()
 {
+	m_bDrawingHud = false;
 	m_HudDrawnInFrame = true;
 
 	//MessageBox(NULL,"OUT","HUD Event",MB_OK);
@@ -1391,51 +1394,53 @@ Filming::DRAW_RESULT Filming::shouldDraw(GLenum mode)
 		return bViewModelWorld | bViewModelEntity ? DR_NORMAL : DR_HIDE;
 	}
 
-	if(cl_entity_t *ce = pEngStudio->GetCurrentEntity()) {
+	else if(!m_bDrawingHud) {
+		if(cl_entity_t *ce = pEngStudio->GetCurrentEntity()) {
 
-		// Apply entity Filter list:
-		if (bFilterEntities) {
-			bool bActive = _InMatteEntities(ce->index);
-			switch(m_iMatteStage) {
-			case MS_WORLD:
-				return !bActive ? DR_NORMAL : DR_HIDE;
-			case MS_ENTITY:
-				return bActive ? DR_NORMAL : (bMatteXray ? DR_HIDE : DR_MASK );
-			};
-			return bActive ? DR_NORMAL : DR_HIDE;
-		}
-
-		if(ce->index) {
-			// w_* models_:
-			if(ce->model && ce->model->type == mod_brush && strncmp(ce->model->name, "maps/", 5) != 0) {
+			// Apply entity Filter list:
+			if (bFilterEntities) {
+				bool bActive = _InMatteEntities(ce->index);
 				switch(m_iMatteStage) {
 				case MS_WORLD:
-					return bWmodelWorld ? DR_NORMAL : DR_HIDE;
+					return !bActive ? DR_NORMAL : DR_HIDE;
 				case MS_ENTITY:
-					return bWmodelEntity ? DR_NORMAL : (bMatteXray ? DR_HIDE : DR_MASK );
+					return bActive ? DR_NORMAL : (bMatteXray ? DR_HIDE : DR_MASK );
 				};
-				return bWmodelWorld | bWmodelEntity ? DR_NORMAL : DR_HIDE;
+				return bActive ? DR_NORMAL : DR_HIDE;
 			}
 
-			// QUADS, such as blood sprites:
-			else if(mode == GL_QUADS) {
+			if(ce->index) {
+				// w_* models_:
+				if(ce->model && ce->model->type == mod_brush && strncmp(ce->model->name, "maps/", 5) != 0) {
+					switch(m_iMatteStage) {
+					case MS_WORLD:
+						return bWmodelWorld ? DR_NORMAL : DR_HIDE;
+					case MS_ENTITY:
+						return bWmodelEntity ? DR_NORMAL : (bMatteXray ? DR_HIDE : DR_MASK );
+					};
+					return bWmodelWorld | bWmodelEntity ? DR_NORMAL : DR_HIDE;
+				}
+
+				// QUADS, such as blood sprites:
+				else if(mode == GL_QUADS) {
+					switch(m_iMatteStage) {
+					case MS_WORLD:
+						return bEntityQuadWorld ? DR_NORMAL : DR_HIDE;
+					case MS_ENTITY:
+						return bEntityQuadEntity ? DR_NORMAL : DR_HIDE;
+					};
+					return bEntityQuadWorld | bEntityQuadEntity ? DR_NORMAL : DR_HIDE;
+				}
+
+				// Everything else in the entity list:
 				switch(m_iMatteStage) {
 				case MS_WORLD:
-					return bEntityQuadWorld ? DR_NORMAL : DR_HIDE;
+					return DR_HIDE;
 				case MS_ENTITY:
-					return bEntityQuadEntity ? DR_NORMAL : DR_HIDE;
+					return DR_NORMAL;
 				};
-				return bEntityQuadWorld | bEntityQuadEntity ? DR_NORMAL : DR_HIDE;
-			}
-
-			// Everything else in the entity list:
-			switch(m_iMatteStage) {
-			case MS_WORLD:
-				return DR_HIDE;
-			case MS_ENTITY:
 				return DR_NORMAL;
-			};
-			return DR_NORMAL;
+			}
 		}
 	}
 
