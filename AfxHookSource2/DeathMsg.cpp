@@ -383,7 +383,7 @@ void initDeathNoticeSymbols() {
 }
 
 u_char* getDeathnotices() {
-	const auto hudPanel = CS2::Panorama::GetHudPanel();
+	const auto hudPanel = CS2::Panorama::GetRootPanel();
 	if (!hudPanel) return nullptr;
 	const auto hudDeathNotice = CS2::Panorama::FindPanels(hudPanel, "HudDeathNotice", nullptr, {});
 	if (hudDeathNotice.empty() || !hudDeathNotice[0]) return nullptr;

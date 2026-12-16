@@ -27,13 +27,14 @@ namespace CS2 {
 	}
 
 	namespace Panorama {
-		unsigned char* GetHudPanel();
+		std::vector<u_char*> GetRootPanels(const char* windowName = nullptr);
+		u_char* GetRootPanel(const char* name = "CSGOHud");
 		short MakeSymbol(int type, const char* name);
 		short FindSymbol(int type, const char* name);
 		const char* ResolveSymbol(int type, short symbol);
 
 		std::vector<u_char*> FindPanels(u_char* rootPanel, const char* id, const char* className, const std::vector<std::string>& cssClasses);
-		void PrintChildren(const char* parentId);
+		std::vector<u_char*> FindPanels(const std::vector<u_char*>& rootPanels, const char* id, const char* className, const std::vector<std::string>& cssClasses);
 	}
 };
 

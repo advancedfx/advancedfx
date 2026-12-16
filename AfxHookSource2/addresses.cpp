@@ -74,7 +74,6 @@ AFXADDR_DEF_INVALID(cs2_client_CUIPanel_SetAttributeString_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_client_CUIEngine_MakeSymbol_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_client_CUIEngine_FindSymbol_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_client_CUIEngine_ResolveSymbol_vtable_idx)
-AFXADDR_DEF(cs2_client_g_pHudPanel)
 AFXADDR_DEF(cs2_client_g_pUIEngine)
 
 AFXADDR_DEF(cs2_client_CGlowProperty_SetGlowColor)
@@ -179,6 +178,9 @@ AFXADDR_DEF_INVALID(cs2_panorama_CStylePropertyForegroundColor_m_Color_offset)
 AFXADDR_DEF_INVALID(cs2_panorama_CStylePropertyBackgroundColor_m_Color_offset)
 AFXADDR_DEF_INVALID(cs2_panorama_CStylePropertyBorder_m_rgColor_offset)
 AFXADDR_DEF_INVALID(cs2_panorama_CStylePropertyWashColor_m_Color_offset)
+AFXADDR_DEF_INVALID(cs2_panorama_CUIEngine_m_vecWindows_offset)
+AFXADDR_DEF_INVALID(cs2_panorama_CTopLevelWindow_m_listRootPanels_offset)
+AFXADDR_DEF_INVALID(cs2_panorama_CTopLevelWindow_m_sName_offset)
 
 AFXADDR_DEF(cs2_engine_AdvanceTime)
 AFXADDR_DEF(cs2_engine_AdvanceTime_remainder_offset)
@@ -212,6 +214,10 @@ AfxAddr ResolveRel32(AfxAddr addr, size_t dispOfs, size_t instrEndOfs) {
 
 AfxAddr ResolveVtableIdx32(AfxAddr addr, size_t dispOfs) {
 	return *(uint32_t*)(addr + dispOfs) / sizeof(void*);
+}
+
+AfxAddr ResolveDisp32(AfxAddr addr, size_t dispOfs) {
+	return *(uint32_t*)(addr + dispOfs);
 }
 
 /// <returns>Function at index of the vtable of mangledClass or 0 if the vtable is not found.</returns>
@@ -781,12 +787,6 @@ LAB_1809a7de1
 	}
 	else ADDR_MISSING(cs2_client_CUIEngine_MakeSymbol_vtable_idx);
 
-	// function has "file://{resources}/layout/hud/hud.xml" string and also references CCSGO_Hud vftable
-	// hudpanel is DAT that param_1 assigned to
-	if (AfxAddr addr = FindPattern(textRange, "48 89 86 ?? ?? ?? ?? 48 89 35 ?? ?? ?? ??"))
-		AFXADDR_SET(cs2_client_g_pHudPanel, ResolveRel32(addr, 10, 14));
-	else ADDR_MISSING(cs2_client_g_pHudPanel);
-
 	// function has CreatePanelWithCurrentContext string
 	// engine is DAT that param_1 assigned to
 	if (AfxAddr addr = FindPattern(textRange, "48 89 78 ?? 48 89 0D ?? ?? ?? ??"))
@@ -1263,6 +1263,41 @@ void Addresses_InitPanoramaDll(AfxAddr panoramaDll) {
 	AFXADDR_SET(cs2_panorama_CStylePropertyBackgroundColor_m_Color_offset, 0x20);
 	AFXADDR_SET(cs2_panorama_CStylePropertyBorder_m_rgColor_offset, 0x38); // 4 colors
 	AFXADDR_SET(cs2_panorama_CStylePropertyWashColor_m_Color_offset, 0x10);
+
+	// 49 fn in vtable for CUIEngine, references "CUIEngine::PaintWindows"
+	// (*p_Var6)();
+	// (this->CUIEngine_data).field_0x191 = 1;
+	// if (0 < (int)(this->CUIEngine_data).offset_0x178) { <--- this one
+	//  lVar11 = 0;
+	//  do {
+	if (AfxAddr addr = FindPattern(textRange, "FF D3 4C 8B BC 24 ?? ?? ?? ?? C6 85 ?? ?? ?? ?? 01 44 39 B5 ?? ?? ?? ??"))
+		AFXADDR_SET(cs2_panorama_CUIEngine_m_vecWindows_offset, ResolveDisp32(addr, 20));
+	else ADDR_MISSING(cs2_panorama_CUIEngine_m_vecWindows_offset);
+
+	// 59 fn in vtable for CTopLevelWindowSource2, references "CTopLevelWindow - ApplyStyles"
+	//
+	// if (((this->CTopLevelWindow_data).offset_0x72 & 0x7fff) == 0) {
+	//   lVar16 = 0;
+	// }
+	// else {
+	//   lVar16 = (this->CTopLevelWindow_data).offset_0x78;
+	// }
+	if (AfxAddr addr = FindPattern(textRange, "66 45 3B C2 0F 84 ?? ?? ?? ?? 49 8D 8E ?? ?? ?? ?? BB 01 00 00 00 66 45 85 4E"))
+		AFXADDR_SET(cs2_panorama_CTopLevelWindow_m_listRootPanels_offset, ResolveDisp32(addr, 13) - 0x8);
+	else ADDR_MISSING(cs2_panorama_CTopLevelWindow_m_listRootPanels_offset);
+
+	// panorama::CTopLevelWindowSource2::CTopLevelWindowSource2 constructor
+	// At the end see
+	// CUtlString::Set((CUtlString *)&this->CTopLevelWindowSource2_data,param_2);
+	// then see offset for CTopLevelWindowSource2_data
+    // 18009a974 49  8d  8e       LEA        this ,[R14  + 0x148 ]
+    //           48  01  00  00
+	//   ...
+    // 18009a9e0 ff  15  8a       CALL       qword ptr [->TIER0.DLL::CUtlString::Set ]        = 0053a35a
+    //           b0  3a  00
+	if (AfxAddr addr = FindPattern(textRange, "C7 43 10 FF FF FF FF 49 8D 8E ?? ?? ?? ??"))
+		AFXADDR_SET(cs2_panorama_CTopLevelWindow_m_sName_offset, ResolveDisp32(addr, 10));
+	else ADDR_MISSING(cs2_panorama_CTopLevelWindow_m_sName_offset);
 
 	missing.Report();
 }
