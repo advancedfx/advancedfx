@@ -6,35 +6,23 @@
 #include <vector>
 #include "addresses.h"
 
+#include "../deps/release/prop/cs2/sdk_src/public/tier1/utlvector.h"
+
 void HookPanoramaClient(HMODULE clientDll);
 void HookPanorama(HMODULE panoramaDll);
 
+struct CUIPanel;
+
 namespace CS2 {
-// https://github.com/danielkrupinski/Osiris
-	namespace PanoramaUIPanel {
-		inline AfxAddr panelId() {
-			return AFXADDR_GET(cs2_client_CUIPanel_m_pchID_offset);
-		}
-		inline AfxAddr children() {
-			return AFXADDR_GET(cs2_client_CUIPanel_m_vecChildren_offset);
-		}
-		inline AfxAddr panelStyle() {
-			return AFXADDR_GET(cs2_client_CUIPanel_m_PanelStyle_offset);
-		}
-		inline AfxAddr classes() {
-			return AFXADDR_GET(cs2_client_CUIPanel_m_vecClasses_offset);
-		}
-	}
-
 	namespace Panorama {
-		std::vector<u_char*> GetRootPanels(const char* windowName = nullptr);
-		u_char* GetRootPanel(const char* name = "CSGOHud");
+		CUIPanel* GetRootPanel(const char* name = "CSGOHud");
 		short MakeSymbol(int type, const char* name);
-		short FindSymbol(int type, const char* name);
-		const char* ResolveSymbol(int type, short symbol);
 
-		std::vector<u_char*> FindPanels(u_char* rootPanel, const char* id, const char* className, const std::vector<std::string>& cssClasses);
-		std::vector<u_char*> FindPanels(const std::vector<u_char*>& rootPanels, const char* id, const char* className, const std::vector<std::string>& cssClasses);
+		std::vector<CUIPanel*> FindPanels(CUIPanel* rootPanel, const char* id, const char* className, const std::vector<std::string>& cssClasses);
+		std::vector<CUIPanel*> FindPanels(const std::vector<CUIPanel*>& rootPanels, const char* id, const char* className, const std::vector<std::string>& cssClasses);
+
+		const SOURCESDK::CS2::CUtlVector<CUIPanel*> * getPanelChildren(CUIPanel* panel);
+
 	}
 };
 

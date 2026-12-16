@@ -382,7 +382,7 @@ void initDeathNoticeSymbols() {
 	g_DeathNoticeSpawnTimeSymbol = CS2::Panorama::MakeSymbol(0, "SpawnTime");
 }
 
-u_char* getDeathnotices() {
+const SOURCESDK::CS2::CUtlVector<CUIPanel*> * getDeathnotices() {
 	const auto hudPanel = CS2::Panorama::GetRootPanel();
 	if (!hudPanel) return nullptr;
 	const auto hudDeathNotice = CS2::Panorama::FindPanels(hudPanel, "HudDeathNotice", nullptr, {});
@@ -390,26 +390,27 @@ u_char* getDeathnotices() {
 	const auto visibleNotices = CS2::Panorama::FindPanels(hudDeathNotice[0], "VisibleNotices", nullptr, {});
 	if (visibleNotices.empty() || !visibleNotices[0]) return nullptr;
 
-	return visibleNotices[0] + CS2::PanoramaUIPanel::children();
+	return CS2::Panorama::getPanelChildren(visibleNotices[0]);
 }
 
 bool clearDeathnotices() {
 	initDeathNoticeSymbols();
 
-	const auto pDeathnotices = getDeathnotices(); // dunno how to invalidate it, so will get it each time
+	const auto pDeathnotices = getDeathnotices();
 	if (nullptr == pDeathnotices) return false;
 
-	if (*(int*)pDeathnotices == 0) return false;
+	auto count = pDeathnotices->Count();
+	if (0 >= count || !pDeathnotices->Base()) return false;
 
 	bool result = false;
 
-	for (int i = 0; i < *(int*)pDeathnotices; i++) {
-		const auto panel = ((u_char***)pDeathnotices)[1][i];
+	for (int i = 0; i < count; i++) {
+		const auto panel = (*pDeathnotices)[i];
 
-		typedef const char* (__fastcall *getAttributeString_t)(u_char* ptr, short attributeName, const char* defaultValue);
+		typedef const char* (__fastcall *getAttributeString_t)(CUIPanel* ptr, short attributeName, const char* defaultValue);
 		const auto getAttributeString = (getAttributeString_t)((*(void***)panel)[AFXADDR_GET(cs2_client_CUIPanel_GetAttributeString_vtable_idx)]);
 
-		typedef void* (__fastcall *setAttributeString_t)(u_char* ptr, short attributeName, const char* defaultValue);
+		typedef void* (__fastcall *setAttributeString_t)(CUIPanel* ptr, short attributeName, const char* defaultValue);
 		const auto setAttributeString = (setAttributeString_t)((*(void***)panel)[AFXADDR_GET(cs2_client_CUIPanel_SetAttributeString_vtable_idx)]);
 
 		const auto lifetimeString = getAttributeString(panel, g_DeathNoticeLifeTimeSymbol, "");

@@ -9,7 +9,6 @@
 #include "../deps/release/prop/cs2/sdk_src/public/tier1/utllinkedlist.h"
 #include "../deps/release/prop/cs2/sdk_src/public/tier1/utlmap.h"
 #include "../deps/release/prop/cs2/sdk_src/public/tier1/utlstring.h"
-#include "../deps/release/prop/cs2/sdk_src/public/tier1/utlvector.h"
 #include "../shared/StringTools.h"
 
 #include <cstring>
@@ -45,7 +44,6 @@ typedef void (__fastcall * g_CUIPanelMarkLayoutDirty_t)(void * This);
 g_CPanelStyleSetPropertyOwned_t g_CPanelStyleSetPropertyOwned = nullptr;
 
 bool g_PanoramaHooked = false;
-u_char** g_pUIEngine = nullptr;
 
 u_char* g_pDeathNotice_BorderColor = nullptr;
 u_char* g_pDeathNotice_BackgroundColor = nullptr;
@@ -54,25 +52,6 @@ u_char* g_pDeathNotice_CTColor = nullptr;
 u_char* g_pDeathNotice_TColor = nullptr;
 
 struct IUIStyleFactory {
-	static IUIStyleFactory* GetFactory() {
-		static IUIStyleFactory* g_pUIStyleFactory = nullptr;
-		if (g_pUIStyleFactory) return g_pUIStyleFactory;
-
-		if (nullptr == g_pUIEngine || nullptr == *g_pUIEngine) {
-			advancedfx::Warning("pUIEngine is null\n");
-			return nullptr;
-		}
-
-		if (AFXADDR_INVALID == AFXADDR_GET(cs2_panorama_CUIEngine_UIStyleFactory_vtable_idx)) {
-			return nullptr;
-		}
-
-		typedef IUIStyleFactory* (__fastcall *UIStyleFactory_t)(u_char* ptr);
-		const auto uiStyleFactory = (UIStyleFactory_t)((*(void***)(*g_pUIEngine))[AFXADDR_GET(cs2_panorama_CUIEngine_UIStyleFactory_vtable_idx)]);
-		g_pUIStyleFactory = uiStyleFactory(*g_pUIEngine);
-		return g_pUIStyleFactory;
-	}
-
 	bool BRegisteredAlias(CStyleSymbol sym) {
 		typedef bool (__fastcall *fn_t)(void* This, CStyleSymbol sym);
 		return ((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_IUIStyleFactory_BRegisteredAlias_vtable_idx)])(this, sym);
@@ -100,6 +79,61 @@ struct IUIStyleFactory {
 		return *((fn_t)(*(void***)this)[AFXADDR_GET(cs2_panorama_IUIStyleFactory_GetSortedPropertyAndAliasNames_vtable_idx)])(this);
 	}
 };
+
+struct IUIEngine {
+	IUIEngine** ppEngine = nullptr;
+
+	IUIEngine* get() const {
+		return ppEngine ? *ppEngine : nullptr;
+	}
+
+	IUIStyleFactory* GetUIStyleFactory() {
+		auto engine = get();
+		if (!engine) return nullptr;
+		if (AFXADDR_INVALID == AFXADDR_GET(cs2_panorama_CUIEngine_UIStyleFactory_vtable_idx)) return nullptr;
+
+		typedef IUIStyleFactory* (__fastcall *fn_t)(void* This);
+		return ((fn_t)(*(void***)engine)[AFXADDR_GET(cs2_panorama_CUIEngine_UIStyleFactory_vtable_idx)])(engine);
+		
+	}
+
+	const SOURCESDK::CS2::CUtlVector<u_char*> * GetWindows() {
+		auto engine = get();
+		if (!engine) return nullptr;
+		const auto vecWindowsOffset = AFXADDR_GET(cs2_panorama_CUIEngine_m_vecWindows_offset);
+		if (AFXADDR_INVALID == vecWindowsOffset) return nullptr;
+
+		const auto windows = (const SOURCESDK::CS2::CUtlVector<u_char*>*)((u_char*)engine + vecWindowsOffset);
+		return windows;
+	}
+
+	short MakeSymbol(int type, const char* name) {
+		auto engine = get();
+		if (!engine) return -1;
+		if (AFXADDR_INVALID == AFXADDR_GET(cs2_client_CUIEngine_MakeSymbol_vtable_idx)) return -1;
+
+		typedef short(__fastcall *fn_t)(void* This, int type, const char* name);
+		return ((fn_t)(*(void***)engine)[AFXADDR_GET(cs2_client_CUIEngine_MakeSymbol_vtable_idx)])(engine, type, name);
+	}
+
+	short FindSymbol(int type, const char* name) {
+		auto engine = get();
+		if (!engine) return -1;
+		if (AFXADDR_INVALID == AFXADDR_GET(cs2_client_CUIEngine_FindSymbol_vtable_idx)) return -1;
+
+		typedef short(__fastcall *fn_t)(void* This, int type, const char* name);
+		return ((fn_t)(*(void***)engine)[AFXADDR_GET(cs2_client_CUIEngine_FindSymbol_vtable_idx)])(engine, type, name);
+	}
+
+	const char* ResolveSymbol(int type, short symbol) {
+		auto engine = get();
+		if (!engine || -1 == symbol) return "";
+		if (AFXADDR_INVALID == AFXADDR_GET(cs2_client_CUIEngine_ResolveSymbol_vtable_idx)) return nullptr;
+
+		typedef const char*(__fastcall *fn_t)(void* This, int type, short symbol);
+		return ((fn_t)(*(void***)engine)[AFXADDR_GET(cs2_client_CUIEngine_ResolveSymbol_vtable_idx)])(engine, type, symbol);
+	}
+} g_pUIEngine;
 
 struct CPanel2D {
 	const char* getClassName() {
@@ -138,7 +172,7 @@ struct StylePropertySymbolMap {
 } g_PanoramaStylePropertySymbols;
 
 void helpStyles_Console(const char* styleName) {
-	auto factory = IUIStyleFactory::GetFactory();
+	auto factory = g_pUIEngine.GetUIStyleFactory();
 	if (!factory) {
 		advancedfx::Warning("AFXWARNING: Panorama style factory is unavailable.\n");
 		return;
@@ -190,8 +224,44 @@ void helpStyles_Console(const char* styleName) {
 }
 
 struct CUIPanel {
+	const char* getId () {
+		return *(char**)(((u_char*)this) + AFXADDR_GET(cs2_client_CUIPanel_m_pchID_offset));
+	}
+
+	CPanel2D* getPanel2D () {
+		return *(CPanel2D**)(((u_char*)this) + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
+	}
+
+	const SOURCESDK::CS2::CUtlVector<CUIPanel*> * getChildren() {
+		return (SOURCESDK::CS2::CUtlVector<CUIPanel*>*)((u_char*)(this) + AFXADDR_GET(cs2_client_CUIPanel_m_vecChildren_offset));
+	}
+
+	u_char* getStyle() {
+		return ((u_char*)this) + AFXADDR_GET(cs2_client_CUIPanel_m_PanelStyle_offset);
+	}
+
+	const SOURCESDK::CS2::CUtlVector<short>* getCssClassesSymbols () {
+		return (const SOURCESDK::CS2::CUtlVector<short>*)(((u_char*)this) + AFXADDR_GET(cs2_client_CUIPanel_m_vecClasses_offset));
+	}
+
+	std::string getCssClassesString() {
+		const auto classes = this->getCssClassesSymbols();
+		int count = classes->Count();
+		if (count <= 0 || !classes->Base()) return "";
+
+		std::string out;
+		for (int i = 0; i < count; ++i) {
+			const char* name = g_pUIEngine.ResolveSymbol(0, (*classes)[i]);
+			if (nullptr == name) continue;
+			if (!out.empty()) out.push_back(' ');
+			out.append(name);
+		}
+
+		return out;
+	}
+
 	bool setStyle(const char* name, const char* value) {
-		auto factory = IUIStyleFactory::GetFactory();
+		auto factory = g_pUIEngine.GetUIStyleFactory();
 		if (!factory || !g_CPanelStyleSetPropertyOwned) {
 			advancedfx::Warning("Cannot set style.\n");
 			return false;
@@ -211,7 +281,7 @@ struct CUIPanel {
 			return false;
 		}
 
-		g_CPanelStyleSetPropertyOwned((u_char*)this + CS2::PanoramaUIPanel::panelStyle(), property);
+		g_CPanelStyleSetPropertyOwned(this->getStyle(), property);
 		return true;
 	}
 
@@ -223,21 +293,21 @@ struct CUIPanel {
 			return false;
 		}
 
-		if (auto factory = IUIStyleFactory::GetFactory()) {
+		if (auto factory = g_pUIEngine.GetUIStyleFactory()) {
 			if (factory->BRegisteredAlias(symbol)) {
 				auto parentSym = factory->GetPropertyNameForAlias(symbol);
 				if (parentSym != 0xFF) symbol = parentSym;
 			}
 		}
 
-		void* style = (u_char*)this + CS2::PanoramaUIPanel::panelStyle();
+		void* style = this->getStyle();
 		((g_CPanelStyleClearProperty_t)(*(void***)style)[AFXADDR_GET(cs2_panorama_CPanelStyle_ClearProperty_vtable_idx)])(style, symbol);
 		applyStyles();
 		return true;
 	}
 
 	void clearAllStyles() {
-		void* style = (u_char*)this + CS2::PanoramaUIPanel::panelStyle();
+		void* style = this->getStyle();
 		((g_CPanelStyleClearAllProperties_t)(*(void***)style)[AFXADDR_GET(cs2_panorama_CPanelStyle_ClearAllProperties_vtable_idx)])(style);
 		applyStyles();
 	}
@@ -256,29 +326,26 @@ struct CUIPanel {
 
 namespace CS2 {
 namespace Panorama {
-	std::vector<u_char*> GetRootPanels(const char* windowName) {
-		std::vector<u_char*> result;
-		if (nullptr == g_pUIEngine || nullptr == *g_pUIEngine) {
-			advancedfx::Warning("pUIEngine is null\n");
-			return result;
-		}
+	std::vector<CUIPanel*> GetRootPanels(const char* windowName) {
+		std::vector<CUIPanel*> result;
 
-		const auto vecWindowsOffset = AFXADDR_GET(cs2_panorama_CUIEngine_m_vecWindows_offset);
 		const auto rootPanelsOffset = AFXADDR_GET(cs2_panorama_CTopLevelWindow_m_listRootPanels_offset);
 		const auto nameOffset = AFXADDR_GET(cs2_panorama_CTopLevelWindow_m_sName_offset);
 
-		if (AFXADDR_INVALID == vecWindowsOffset || AFXADDR_INVALID == rootPanelsOffset || AFXADDR_INVALID == nameOffset) {
+		if (AFXADDR_INVALID == rootPanelsOffset || AFXADDR_INVALID == nameOffset) {
 			return result;
 		}
 
 		const bool shouldMatchAll = (nullptr == windowName || '\0' == windowName[0] || 0 == _stricmp(windowName, "all"));
 
-		const auto& windows = *(const SOURCESDK::CS2::CUtlVector<u_char*>*)(*g_pUIEngine + vecWindowsOffset);
-		int count = windows.Count();
-		if (count <= 0 || !windows.Base()) return result;
+		const auto windows = g_pUIEngine.GetWindows();
+		if (nullptr == windows) return result;
+
+		int count = windows->Count();
+		if (count <= 0 || !windows->Base()) return result;
 
 		for (int i = 0; i < count; ++i) {
-			u_char* win = windows[i];
+			u_char* win = (*windows)[i];
 			if (!win) continue;
 
 			if (!shouldMatchAll) {
@@ -286,11 +353,11 @@ namespace Panorama {
 				if (!name || 0 != _stricmp(name, windowName)) continue;
 			}
 
-			const auto& list = *(const SOURCESDK::CS2::CUtlLinkedList<u_char*>*)(win + rootPanelsOffset);
+			const auto& list = *(const SOURCESDK::CS2::CUtlLinkedList<CUIPanel*>*)(win + rootPanelsOffset);
 			if (!list.IsValid()) continue;
 
 			for (auto idx = list.Head(); idx != list.InvalidIndex(); idx = list.Next(idx)) {
-				u_char* panel = list[idx];
+				auto panel = list[idx];
 				if (panel && std::find(result.begin(), result.end(), panel) == result.end()) {
 					result.emplace_back(panel);
 				}
@@ -300,122 +367,79 @@ namespace Panorama {
 		return result;
 	}
 
-	u_char* GetRootPanel(const char* name) {
+	CUIPanel* GetRootPanel(const char* name) {
 		auto panels = GetRootPanels(name);
 		return panels.empty() ? nullptr : panels[0];
 	}
 
 	short MakeSymbol(int type, const char* name) {
-		if (nullptr == g_pUIEngine) {
-			advancedfx::Warning("pUIEngine is null\n");
-			return -1;
-		}
-
-		typedef short(__fastcall *makeSymbol_t)(u_char* ptr, int type, const char* name);
-		const auto makeSymbol = (makeSymbol_t)((*(void***)(*g_pUIEngine))[AFXADDR_GET(cs2_client_CUIEngine_MakeSymbol_vtable_idx)]);
-
-		return makeSymbol(*g_pUIEngine, type, name);
+		return g_pUIEngine.MakeSymbol(type, name);
 	}
 
-	short FindSymbol(int type, const char* name) {
-		if (nullptr == g_pUIEngine) {
-			return -1;
-		}
 
-		typedef short(__fastcall *fn_t)(u_char* ptr, int type, const char* name);
-		auto findSymbol = (fn_t)((*(void***)(*g_pUIEngine))[AFXADDR_GET(cs2_client_CUIEngine_FindSymbol_vtable_idx)]);
+	bool panelMatchesFilter(CUIPanel* panel, const char* id, const char* className, const std::vector<short>& cssClassSyms) {
+		if (nullptr == panel) return false;
 
-		return findSymbol(*g_pUIEngine, type, name);
-	}
-
-	const char* ResolveSymbol(int type, short symbol) {
-		if (nullptr == g_pUIEngine || -1 == symbol) {
-			return "";
-		}
-
-		typedef const char*(__fastcall *fn_t)(u_char* ptr, int type, short symbol);
-		auto resolveSymbol = (fn_t)((*(void***)(*g_pUIEngine))[AFXADDR_GET(cs2_client_CUIEngine_ResolveSymbol_vtable_idx)]);
-
-		return resolveSymbol(*g_pUIEngine, type, symbol);
-	}
-
-	bool hasCssClass(u_char* panel, short classSym) {
-		if (!panel || -1 == classSym) return false;
-
-		const auto& classes = *(const SOURCESDK::CS2::CUtlVector<short>*)(panel + CS2::PanoramaUIPanel::classes());
-		int count = classes.Count();
-		if (count <= 0 || !classes.Base()) return false;
-
-		for (int i = 0; i < count; ++i) {
-			if (classes[i] == classSym) return true;
-		}
-		return false;
-	}
-
-	std::string getCssClassesString(u_char* panel) {
-		if (!panel) return "";
-
-		const auto& classes = *(const SOURCESDK::CS2::CUtlVector<short>*)(panel + CS2::PanoramaUIPanel::classes());
-		int count = classes.Count();
-		if (count <= 0 || !classes.Base()) return "";
-
-		std::string out;
-		for (int i = 0; i < count; ++i) {
-			const char* name = ResolveSymbol(0, classes[i]);
-			if (nullptr == name) continue;
-			if (!out.empty()) out.push_back(' ');
-			out.append(name);
-		}
-		return out;
-	}
-
-	bool panelMatchesFilter(u_char* panel, const char* id, const char* className, const std::vector<short>& cssClassSyms) {
+		// id + className both should match
 		if (nullptr != id) {
-			const auto panelId = *(char**)(panel + CS2::PanoramaUIPanel::panelId());
-			if (nullptr == panelId || strcmp(panelId, id) != 0) return false;
+			const auto panelId = panel->getId();
+			if (nullptr == panelId || 0 != strcmp(panelId, id)) return false;
 		}
 
 		if (nullptr != className) {
-			auto panel2D = *(CPanel2D**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
+			auto panel2D = panel->getPanel2D();
 			auto panelClassName = panel2D ? panel2D->getClassName() : nullptr;
-			if (nullptr == panelClassName || strcmp(panelClassName, className) != 0) return false;
+			if (nullptr == panelClassName || 0 != strcmp(panelClassName, className)) return false;
 		}
 
-		for (short sym : cssClassSyms) {
-			if (!hasCssClass(panel, sym)) return false;
+		// should match all requested classes
+		if (!cssClassSyms.empty()) {
+			const auto classes = panel->getCssClassesSymbols();
+			auto count = classes->Count();
+			if (count <= 0 || !classes->Base()) return false;
+
+			for (auto sym : cssClassSyms) {
+				if (-1 == sym) return false;
+
+				auto found = false;
+				for (int i = 0; i < count; ++i) {
+					if ((*classes)[i] == sym) { found = true; break; }
+				}
+				if (!found) return false;
+			}
 		}
 
 		return true;
 	}
 
-	void findPanelsRecursive(u_char* panel, const char* id, const char* className, const std::vector<short>& cssClassSyms, std::vector<u_char*>& res) {
+	void findPanelsRecursive(CUIPanel* panel, const char* id, const char* className, const std::vector<short>& cssClassSyms, std::vector<CUIPanel*>& res) {
 		if (nullptr == panel) return;
 
 		if (panelMatchesFilter(panel, id, className, cssClassSyms)) {
 			res.emplace_back(panel);
 		}
 
-		const auto childrenAddr = panel + CS2::PanoramaUIPanel::children();
-		auto childrenCount = *(int*)childrenAddr;
-		if (0 >= childrenCount || nullptr == ((u_char***)childrenAddr)[1]) return;
+		auto children = panel->getChildren();
+		auto count = children->Count();
+		if (0 >= count || !children->Base()) return;
 
-		for (int i = 0; i < childrenCount; ++i) {
-			findPanelsRecursive(((u_char***)childrenAddr)[1][i], id, className, cssClassSyms, res);
+		for (int i = 0; i < count; ++i) {
+			findPanelsRecursive((*children)[i], id, className, cssClassSyms, res);
 		}
 	}
 
-	std::vector<u_char*> FindPanels(u_char* rootPanel, const char* id, const char* className, const std::vector<std::string>& cssClasses) {
+	std::vector<CUIPanel*> FindPanels(CUIPanel* rootPanel, const char* id, const char* className, const std::vector<std::string>& cssClasses) {
 		if (!rootPanel) return {};
-		return FindPanels(std::vector<u_char*>{rootPanel}, id, className, cssClasses);
+		return FindPanels(std::vector<CUIPanel*>{rootPanel}, id, className, cssClasses);
 	}
 
-	std::vector<u_char*> FindPanels(const std::vector<u_char*>& rootPanels, const char* id, const char* className, const std::vector<std::string>& cssClasses) {
-		std::vector<u_char*> res;
+	std::vector<CUIPanel*> FindPanels(const std::vector<CUIPanel*>& rootPanels, const char* id, const char* className, const std::vector<std::string>& cssClasses) {
+		std::vector<CUIPanel*> res;
 		if (rootPanels.empty()) return res;
 
 		std::vector<short> cssClassSyms;
 		for (const auto& cls : cssClasses) {
-			short sym = FindSymbol(0, cls.c_str());
+			short sym = g_pUIEngine.FindSymbol(0, cls.c_str());
 			if (-1 == sym) return res;
 			cssClassSyms.emplace_back(sym);
 		}
@@ -423,7 +447,13 @@ namespace Panorama {
 		for (auto rootPanel : rootPanels) {
 			findPanelsRecursive(rootPanel, id, className, cssClassSyms, res);
 		}
+
 		return res;
+	}
+
+	const SOURCESDK::CS2::CUtlVector<CUIPanel*> * getPanelChildren(CUIPanel* panel) {
+		if (!panel) return nullptr;
+		return panel->getChildren();
 	}
 
 	void PrintChildren(const char* parentId, const char* scope) {
@@ -433,7 +463,7 @@ namespace Panorama {
 			return;
 		}
 
-		u_char* parentPanel = nullptr;
+		CUIPanel* parentPanel = nullptr;
 
 		if (parentId && strlen(parentId) > 0) {
 			if (auto r = FindPanels(rootPanels, parentId, nullptr, {}); !r.empty()) {
@@ -453,11 +483,11 @@ namespace Panorama {
 		if (!parentPanel) {
 			advancedfx::Message("ClientClass / PanelId / CssClasses:\n");
 			for (auto panel : rootPanels) {
-				const auto panelId = *(char**)(panel + CS2::PanoramaUIPanel::panelId());
-				auto panel2D = *(CPanel2D**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
+				const auto panelId = panel->getId();
+				auto panel2D = panel->getPanel2D();
 				if (!panelId && !panel2D) continue;
 
-				auto cssClasses = getCssClassesString(panel);
+				auto cssClasses = panel->getCssClassesString();
 				advancedfx::Message("%s / %s / %s\n",
 					panel2D ? panel2D->getClassName() : "null",
 					panelId ? panelId : "null",
@@ -467,9 +497,9 @@ namespace Panorama {
 			return;
 		}
 
-		auto parentPanelId = *(char**)(parentPanel + CS2::PanoramaUIPanel::panelId());
-		auto parentPanel2D = *(CPanel2D**)(parentPanel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
-		auto parentCssClasses = getCssClassesString(parentPanel);
+		auto parentPanelId = parentPanel->getId();
+		auto parentPanel2D = parentPanel->getPanel2D();
+		auto parentCssClasses = parentPanel->getCssClassesString();
 
 		advancedfx::Message("ClientClass / PanelId / CssClasses:\n");
 		advancedfx::Message("%s / %s / %s\n",
@@ -478,21 +508,21 @@ namespace Panorama {
 			parentCssClasses.c_str()
 		);
 
-		const auto childrenAddr = parentPanel + CS2::PanoramaUIPanel::children();
-		auto childrenCount = *(int*)childrenAddr;
-		if (0 >= childrenCount || nullptr == ((u_char***)childrenAddr)[1]) {
+		auto children = parentPanel->getChildren();
+		auto count = children->Count();
+		if (0 >= count || !children->Base()) {
 			advancedfx::Warning("No children found.\n");
 			return;
 		}
 
-		for (int i = 0; i < childrenCount; ++i) {
-			const auto panel = ((u_char***)childrenAddr)[1][i];
-			const auto panelId = *(char**)(panel + CS2::PanoramaUIPanel::panelId());
-			auto panel2D = *(CPanel2D**)(panel + AFXADDR_GET(cs2_client_CUIPanel_m_pClientPanel_offset));
+		for (int i = 0; i < count; ++i) {
+			const auto panel = (*children)[i];
+			const auto panelId = panel->getId();
+			auto panel2D = panel->getPanel2D();
 
 			if (!panelId && !panel2D) continue;
 
-			auto cssClasses = getCssClassesString(panel);
+			auto cssClasses = panel->getCssClassesString();
 			advancedfx::Message("\t%s / %s / %s\n",
 				panel2D ? panel2D->getClassName() : "null",
 				panelId ? panelId : "null",
@@ -702,8 +732,9 @@ void HookPanoramaClient(HMODULE clientDll)
 		|| 0 == AFXADDR_GET(cs2_client_g_pUIEngine))
 		return;
 
-	g_pUIEngine = (u_char**)AFXADDR_GET(cs2_client_g_pUIEngine);
+	g_pUIEngine.ppEngine = (IUIEngine**)AFXADDR_GET(cs2_client_g_pUIEngine);
 }
+
 
 void HookPanorama(HMODULE panoramaDll)
 {
@@ -898,20 +929,23 @@ CON_COMMAND(mirv_panorama, "")
 					return;
 				}
 				else if (0 == _stricmp("scopes", arg2)) {
-					const auto vecWindowsOffset = AFXADDR_GET(cs2_panorama_CUIEngine_m_vecWindows_offset);
 					const auto nameOffset = AFXADDR_GET(cs2_panorama_CTopLevelWindow_m_sName_offset);
-					if (AFXADDR_INVALID != nameOffset && AFXADDR_INVALID != vecWindowsOffset && nullptr != g_pUIEngine) {
-						const auto& windows = *(const SOURCESDK::CS2::CUtlVector<u_char*>*)(*g_pUIEngine + vecWindowsOffset);
-						int count = windows.Count();
-						if (count <= 0 || !windows.Base()) return;
-						advancedfx::Message("Available scopes:\n");
-						for (int i = 0; i < count; ++i) {
-							u_char* win = windows[i];
-							if (!win) continue;
-							auto name = ((const SOURCESDK::CS2::CUtlString*)(win + nameOffset))->Get();
-							advancedfx::Message("%s\n", name);
-						}
+					if (AFXADDR_INVALID == nameOffset) return;
+
+					const auto windows = g_pUIEngine.GetWindows();
+					if (nullptr == windows) return;
+
+					int count = windows->Count();
+					if (count <= 0 || !windows->Base()) return;
+
+					advancedfx::Message("Available scopes:\n");
+					for (int i = 0; i < count; ++i) {
+						u_char* win = (*windows)[i];
+						if (!win) continue;
+						auto name = ((const SOURCESDK::CS2::CUtlString*)(win + nameOffset))->Get();
+						advancedfx::Message("%s\n", name);
 					}
+					
 					return;
 				}
 			}
