@@ -675,7 +675,8 @@ bool getPanoramaAddrs() {
 		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyBorder_Parse)
 		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Clone)
 		|| 0 == AFXADDR_GET(cs2_panorama_CStylePropertyWashColor_Parse)
-		|| (0 == AFXADDR_GET(cs2_panorama_CStyleSymbol_Resolve) && 0 == AFXADDR_GET(cs2_panorama_g_StylePropertySymbols)))
+		|| (0 == AFXADDR_GET(cs2_panorama_CStyleSymbol_Resolve) && 0 == AFXADDR_GET(cs2_panorama_g_StylePropertySymbols))
+		|| 0 == AFXADDR_GET(cs2_panorama_CPanelStyle_SetPropertyOwned))
 		return false;
 
 	g_Org_Panorama_CLayoutFile_LoadFromFile = (Panorama_CLayoutFile_LoadFromFile_t)AFXADDR_GET(cs2_panorama_CLayoutFile_LoadFromFile);
