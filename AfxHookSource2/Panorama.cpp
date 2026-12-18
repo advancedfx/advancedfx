@@ -416,7 +416,9 @@ namespace Panorama {
 		if (nullptr == panel) return;
 
 		if (panelMatchesFilter(panel, id, className, cssClassSyms)) {
-			res.emplace_back(panel);
+			if (std::find(res.begin(), res.end(), panel) == res.end()) {
+				res.emplace_back(panel);
+			}
 		}
 
 		auto children = panel->getChildren();
@@ -456,100 +458,40 @@ namespace Panorama {
 		return panel->getChildren();
 	}
 
-	void PrintChildren(const char* parentId, const char* scope) {
-		auto rootPanels = GetRootPanels(scope);
-		if (rootPanels.empty()) {
-			advancedfx::Warning("Root panel not found for scope '%s'\n", scope ? scope : "all");
-			return;
-		}
+	void PrintPanelInfo(CUIPanel* panel, const char* prefix) {
+		if (!panel) return;
 
-		CUIPanel* parentPanel = nullptr;
+		const auto panelId = panel->getId();
+		auto panel2D = panel->getPanel2D();
+		if (!panelId && !panel2D) return;
 
-		if (parentId && strlen(parentId) > 0) {
-			if (auto r = FindPanels(rootPanels, parentId, nullptr, {}); !r.empty()) {
-				parentPanel = r[0];
-			} else if (auto r2 = FindPanels(rootPanels, nullptr, parentId, {}); !r2.empty()) {
-				parentPanel = r2[0]; // could be multiple there
-			} else if (auto r3 = FindPanels(rootPanels, nullptr, nullptr, {parentId}); !r3.empty()) {
-				parentPanel = r3[0]; // could be multiple there
-			} else {
-				advancedfx::Warning("Could not find matching panel '%s'.\n", parentId);
-				return;
-			}
-		} else if (rootPanels.size() == 1) {
-			parentPanel = rootPanels[0];
-		}
+		auto cssClasses = panel->getCssClassesString();
 
-		if (!parentPanel) {
-			advancedfx::Message("ClientClass / PanelId / CssClasses:\n");
-			for (auto panel : rootPanels) {
-				const auto panelId = panel->getId();
-				auto panel2D = panel->getPanel2D();
-				if (!panelId && !panel2D) continue;
-
-				auto cssClasses = panel->getCssClassesString();
-				advancedfx::Message("%s / %s / %s\n",
-					panel2D ? panel2D->getClassName() : "null",
-					panelId ? panelId : "null",
-					cssClasses.c_str()
-				);
-			}
-			return;
-		}
-
-		auto parentPanelId = parentPanel->getId();
-		auto parentPanel2D = parentPanel->getPanel2D();
-		auto parentCssClasses = parentPanel->getCssClassesString();
-
-		advancedfx::Message("ClientClass / PanelId / CssClasses:\n");
-		advancedfx::Message("%s / %s / %s\n",
-			parentPanel2D ? parentPanel2D->getClassName() : "null",
-			parentPanelId ? parentPanelId : "null",
-			parentCssClasses.c_str()
+		advancedfx::Message("%s%s / %s / %s\n",
+			prefix,
+			panel2D ? panel2D->getClassName() : "null",
+			panelId ? panelId : "null",
+			cssClasses.c_str()
 		);
+	}
 
-		auto children = parentPanel->getChildren();
+	void PrintPanelChildren(CUIPanel* panel) {
+		if (!panel) return;
+
+		PrintPanelInfo(panel, "");
+
+		auto children = panel->getChildren();
 		auto count = children->Count();
 		if (0 >= count || !children->Base()) {
-			advancedfx::Warning("No children found.\n");
+			advancedfx::Message("\t(no children)\n");
 			return;
 		}
 
 		for (int i = 0; i < count; ++i) {
-			const auto panel = (*children)[i];
-			const auto panelId = panel->getId();
-			auto panel2D = panel->getPanel2D();
-
-			if (!panelId && !panel2D) continue;
-
-			auto cssClasses = panel->getCssClassesString();
-			advancedfx::Message("\t%s / %s / %s\n",
-				panel2D ? panel2D->getClassName() : "null",
-				panelId ? panelId : "null",
-				cssClasses.c_str()
-			);
+			PrintPanelInfo((*children)[i], "\t");
 		}
 	}
-
 }
-}
-
-CON_COMMAND(__mirv_panorama_print_children, "") {
-	int argc = args->ArgC();
-
-	std::string parentId = "";
-	std::string scope = "all";
-
-	for (int i = 1; i < argc; ++i) {
-		const char* argI = args->ArgV(i);
-		if (StringIBeginsWith(argI, "scope=")) {
-			scope = argI + strlen("scope=");
-		} else if (parentId.empty()) {
-			parentId = argI;
-		}
-	}
-
-	CS2::Panorama::PrintChildren(parentId.c_str(), scope.c_str());
 }
 
 void SetDeathNoticeBorderColor(uint32_t value) {
@@ -765,14 +707,155 @@ struct Style_Console {
 	std::string value;
 };
 
+struct PanelFilter_Console {
+	std::string id = "";
+	std::string className = "";
+	std::vector<std::string> cssClasses;
+
+	bool empty() const {
+		return id.empty() && className.empty() && cssClasses.empty();
+	}
+};
+
+struct PanelQuery_Console {
+	std::string scope = "CSGOHud";
+	bool hasScope = false;
+	PanelFilter_Console panel;
+	PanelFilter_Console parent;
+
+	bool tryParseArg(const char* arg) {
+		if (StringIBeginsWith(arg, "scope=")) {
+			scope = arg + strlen("scope=");
+			hasScope = true;
+			return true;
+		}
+		if (StringIBeginsWith(arg, "panelId=")) {
+			if (panel.id.empty()) panel.id = arg + strlen("panelId=");
+			return true;
+		}
+		if (StringIBeginsWith(arg, "panelClassName=")) {
+			if (panel.className.empty()) panel.className = arg + strlen("panelClassName=");
+			return true;
+		}
+		if (StringIBeginsWith(arg, "panelCssClass=")) {
+			auto items = afxUtils::splitString(arg + strlen("panelCssClass="), ",");
+			panel.cssClasses.insert(panel.cssClasses.end(), items.begin(), items.end());
+			return true;
+		}
+		if (StringIBeginsWith(arg, "parentId=")) {
+			if (parent.id.empty()) parent.id = arg + strlen("parentId=");
+			return true;
+		}
+		if (StringIBeginsWith(arg, "parentClassName=")) {
+			if (parent.className.empty()) parent.className = arg + strlen("parentClassName=");
+			return true;
+		}
+		if (StringIBeginsWith(arg, "parentCssClass=")) {
+			auto items = afxUtils::splitString(arg + strlen("parentCssClass="), ",");
+			parent.cssClasses.insert(parent.cssClasses.end(), items.begin(), items.end());
+			return true;
+		}
+		return false;
+	}
+};
+
+std::vector<CUIPanel*> resolvePanels_Console(const PanelQuery_Console& query) {
+	auto rootPanels = CS2::Panorama::GetRootPanels(query.scope.c_str());
+	if (rootPanels.empty()) {
+		advancedfx::Warning("Root panel not found for scope '%s'\n", query.scope.c_str());
+		return {};
+	}
+
+	std::vector<CUIPanel*> searchFrom;
+
+	if (!query.parent.empty()) {
+		auto parentPanels = CS2::Panorama::FindPanels(
+			rootPanels,
+			query.parent.id.empty() ? nullptr : query.parent.id.c_str(),
+			query.parent.className.empty() ? nullptr : query.parent.className.c_str(),
+			query.parent.cssClasses
+		);
+
+		if (parentPanels.empty()) {
+			advancedfx::Warning("Could not find matching parent panel.\n");
+			return {};
+		}
+
+		for (auto parentPanel : parentPanels) {
+			auto children = parentPanel->getChildren();
+			auto count = children->Count();
+			if (0 >= count || !children->Base()) continue;
+
+			for (int i = 0; i < count; ++i) {
+				auto child = (*children)[i];
+				if (child && std::find(searchFrom.begin(), searchFrom.end(), child) == searchFrom.end()) {
+					searchFrom.emplace_back(child);
+				}
+			}
+		}
+	} else {
+		searchFrom = rootPanels;
+	}
+
+	auto targetPanels = CS2::Panorama::FindPanels(
+		searchFrom,
+		query.panel.id.empty() ? nullptr : query.panel.id.c_str(),
+		query.panel.className.empty() ? nullptr : query.panel.className.c_str(),
+		query.panel.cssClasses
+	);
+
+	if (targetPanels.empty()) {
+		advancedfx::Warning("Could not find matching panel.\n");
+	}
+
+	return targetPanels;
+}
+
+void helpChildren_Console(advancedfx::ICommandArgs * args) {
+	int argc = args->ArgC();
+
+	PanelQuery_Console query;
+
+	for (int i = 1; i < argc; ++i) {
+		const char * argI = args->ArgV(i);
+		if (!query.tryParseArg(argI)) {
+			advancedfx::Warning("Unknown option: %s\n", argI);
+			return;
+		}
+	}
+
+	if (query.panel.empty()) {
+		if (!query.parent.empty() || !query.hasScope) {
+			advancedfx::Warning("panelId / panelClassName / panelCssClass cannot be empty.\n");
+			return;
+		}
+
+		auto rootPanels = CS2::Panorama::GetRootPanels(query.scope.c_str());
+		if (rootPanels.empty()) {
+			advancedfx::Warning("Root panel not found for scope '%s'\n", query.scope.c_str());
+			return;
+		}
+
+		advancedfx::Message("ClientClass / PanelId / CssClasses:\n");
+		for (auto panel : rootPanels) {
+			CS2::Panorama::PrintPanelInfo(panel, "");
+		}
+		return;
+	}
+
+	auto targetPanels = resolvePanels_Console(query);
+	if (targetPanels.empty()) return;
+
+	advancedfx::Message("ClientClass / PanelId / CssClasses:\n");
+	for (auto panel : targetPanels) {
+		CS2::Panorama::PrintPanelChildren(panel);
+	}
+}
+
 void applyStyleProperty_Console(advancedfx::ICommandArgs * args) {
 	int argc = args->ArgC();
 
-	std::string scope = "CSGOHud";
-	std::string panelId = "";
-	std::string panelClassName = "";
-	std::vector<std::string> panelCssClasses;
-
+	PanelQuery_Console query;
 	std::vector<Style_Console> styles;
 
 	bool resetAll = false;
@@ -787,37 +870,11 @@ void applyStyleProperty_Console(advancedfx::ICommandArgs * args) {
 		}
 		else if (StringIBeginsWith(argI, "reset="))
 		{
-			std::string list = argI + strlen("reset=");
-			size_t start = 0;
-			while (start <= list.size()) {
-				size_t end = list.find(',', start);
-				if (end == std::string::npos) end = list.size();
-				if (end > start) resetStyles.emplace_back(list.substr(start, end - start));
-				start = end + 1;
-			}
+			auto items = afxUtils::splitString(argI + strlen("reset="), ",");
+			resetStyles.insert(resetStyles.end(), items.begin(), items.end());
 		}
-		else if (StringIBeginsWith(argI, "scope="))
+		else if (query.tryParseArg(argI))
 		{
-			scope = argI + strlen("scope=");
-		}
-		else if (StringIBeginsWith(argI, "panelId="))
-		{
-			if (panelId.empty()) panelId = argI + strlen("panelId=");
-		}
-		else if (StringIBeginsWith(argI, "panelClassName="))
-		{
-			if (panelClassName.empty()) panelClassName = argI + strlen("panelClassName=");
-		}
-		else if (StringIBeginsWith(argI, "panelCssClass="))
-		{
-			std::string list = argI + strlen("panelCssClass=");
-			size_t start = 0;
-			while (start <= list.size()) {
-				size_t end = list.find(',', start);
-				if (end == std::string::npos) end = list.size();
-				if (end > start) panelCssClasses.emplace_back(list.substr(start, end - start));
-				start = end + 1;
-			}
 		}
 		else if (const char * value = strchr(argI, '='))
 		{
@@ -830,7 +887,7 @@ void applyStyleProperty_Console(advancedfx::ICommandArgs * args) {
 		}
 	}
 
-	if (panelId.empty() && panelClassName.empty() && panelCssClasses.empty()) {
+	if (query.panel.empty()) {
 		advancedfx::Warning("panelId / panelClassName / panelCssClass cannot be empty.\n");
 		return;
 	}
@@ -840,23 +897,8 @@ void applyStyleProperty_Console(advancedfx::ICommandArgs * args) {
 		return;
 	}
 
-	auto rootPanels = CS2::Panorama::GetRootPanels(scope.c_str());
-	if (rootPanels.empty()) {
-		advancedfx::Warning("Root panel not found for scope '%s'\n", scope.c_str());
-		return;
-	}
-
-	auto targetPanels = CS2::Panorama::FindPanels(
-		rootPanels,
-		panelId.empty() ? nullptr : panelId.c_str(),
-		panelClassName.empty() ? nullptr : panelClassName.c_str(),
-		panelCssClasses
-	);
-
-	if (targetPanels.empty()) {
-		advancedfx::Warning("Could not find matching panel.\n");
-		return;
-	}
+	auto targetPanels = resolvePanels_Console(query);
+	if (targetPanels.empty()) return;
 
 	if (resetAll) {
 		for (auto panel : targetPanels) {
@@ -898,7 +940,10 @@ CON_COMMAND(mirv_panorama, "")
 					"\tscope=<str> - Root window scope to search in (default: CSGOHud; use 'all' to search all windows, see 'help scopes' subcommand).\n"
 					"\tpanelId=<str>\n"
 					"\tpanelClassName=<str>\n"
-					"\tpanelCssClass=<str>\n"
+					"\tpanelCssClass=<str> | <str1>,<str2>...\n"
+					"\tparentId=<str> - Optional parent panel filter by id.\n"
+					"\tparentClassName=<str> - Optional parent panel filter by className.\n"
+					"\tparentCssClass=<str> | <str1>,<str2>... - Optional parent panel filter by cssClass.\n"
 					"\t<property>=<value> - Any Panorama CSS property, value as in a .css files. Quote it if it contains spaces.\n"
 					"\treset - Remove all styles set from code.\n"
 					"\treset=<property> | <property1>,<property2>... - Remove only the listed styles set from code.\n"
@@ -909,7 +954,9 @@ CON_COMMAND(mirv_panorama, "")
 					"%s %s panelId=trueview_row reset opacity=0 // Reset all and set opacity\n"
 					"%s %s panelClassName=HudPerfStatsBasics opacity=0\n"
 					"%s %s panelClassName=CSGOHudHintText panelCssClass=low-priority \"border=2px solid red\"\n"
+					"%s %s parentId=HudDemoController panelId=Contents \"background-color=gradient(linear, 0% 0%, 100% 100%, from(rgba(0, 50, 100, 0.5)), to(rgba(0, 10, 30, 1)))\"\n"
 					"Warning: if matching by className or cssClass the style would be applied to all instances.\n"
+					, arg0, arg1
 					, arg0, arg1
 					, arg0, arg1
 					, arg0, arg1
@@ -948,12 +995,43 @@ CON_COMMAND(mirv_panorama, "")
 					
 					return;
 				}
+				else if (0 == _stricmp("children", arg2)) {
+					if (4 <= argc) {
+						advancedfx::CSubCommandArgs subArgs(args, 3);
+						helpChildren_Console(&subArgs);
+					} else {
+						advancedfx::Message(
+							"%s %s %s <option> [<option> ...]\n"
+							"Prints children of matching panel(s).\n"
+							"At least one of panelId, panelClassName, panelCssClass, or scope is required (parent filters require a panel filter).\n"
+							"%s %s %s:\n"
+							"\tscope=<str> - Root window scope to search in (default: CSGOHud; use 'all' to search all windows, see 'help scopes' subcommand).\n"
+							"\tpanelId=<str>\n"
+							"\tpanelClassName=<str>\n"
+							"\tpanelCssClass=<str> | <str1>,<str2>...\n"
+							"\tparentId=<str> - Optional parent panel filter by id.\n"
+							"\tparentClassName=<str> - Optional parent panel filter by className.\n"
+							"\tparentCssClass=<str> | <str1>,<str2>... - Optional parent panel filter by cssClass.\n"
+							"Examples:\n"
+							"%s %s %s scope=CSGOHud panelId=Hud\n"
+							"%s %s %s panelId=HudBottomCenter\n"
+							"%s %s %s parentId=HudBottomCenter panelCssClass=HudBottomCenter--float\n"
+							, arg0, arg1, arg2
+							, arg0, arg1, arg2
+							, arg0, arg1, arg2
+							, arg0, arg1, arg2
+							, arg0, arg1, arg2
+						);
+					}
+					return;
+				}
 			}
 			advancedfx::Message(
 				"%s help styles - List available panorama style properties.\n"
 				"%s help styles <property> - Print description for a specific style property.\n"
 				"%s help scopes - List available scopes.\n"
-				, arg0, arg0, arg0
+				"%s help children [...] - Print children of specified panel(s).\n"
+				, arg0, arg0, arg0, arg0
 			);
 			return;
 		}
