@@ -20,6 +20,7 @@ namespace afxUtils {
 		uint8_t a;
 	};
 	std::string createTable(std::vector<std::vector<std::string>>& rows, char* delimiter, char* emptyRowDelimiter);
+	std::vector<std::string> splitString(const std::string& str, const std::string& delimiter);
 	std::string rgbaToHex(std::string str, std::string delim);
 	uint32_t hexStrToInt(std::string str);
 	uint32_t rgbaToHex(RGBA& color);
