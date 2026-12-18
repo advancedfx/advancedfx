@@ -402,6 +402,11 @@ namespace AfxGui
             sm.Show(this);
         }
 
+        private void MenuToolsSource2Cs2DemoUpgrade_Click(object sender, EventArgs e)
+        {
+            AfxGui.Tools.Cs2DemoUpgrade.Cs2DemoUpgradeTool.Open(this);
+        }
+
         private void comboBoxHelpEntry_SelectedIndexChanged(object sender, EventArgs e)
         {
             if(0 <= comboBoxHelpEntries.SelectedIndex && comboBoxHelpEntries.SelectedIndex < comboBoxHelpEntries.Items.Count)

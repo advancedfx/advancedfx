@@ -44,6 +44,8 @@
             this.goldSrcToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.demoToolsToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.skyManagerToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.source2ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.cs2DemoUpgradeToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripMenuItem2 = new System.Windows.Forms.ToolStripSeparator();
             this.developerToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.menuCustomLoader = new System.Windows.Forms.ToolStripMenuItem();
@@ -177,6 +179,7 @@
             this.calculatorsToolStripMenuItem,
             this.menuAfxRgbaLut,
             this.goldSrcToolStripMenuItem,
+            this.source2ToolStripMenuItem,
             this.toolStripMenuItem2,
             this.developerToolStripMenuItem});
             this.toolsToolStripMenuItem.Name = "toolsToolStripMenuItem";
@@ -235,6 +238,21 @@
             this.skyManagerToolStripMenuItem.Size = new System.Drawing.Size(170, 22);
             this.skyManagerToolStripMenuItem.Text = "L10n Sky Manager";
             this.skyManagerToolStripMenuItem.Click += new System.EventHandler(this.MenuToolsGoldSrcSkyManager_Click);
+            // 
+            // source2ToolStripMenuItem
+            // 
+            this.source2ToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.cs2DemoUpgradeToolStripMenuItem});
+            this.source2ToolStripMenuItem.Name = "source2ToolStripMenuItem";
+            this.source2ToolStripMenuItem.Size = new System.Drawing.Size(163, 22);
+            this.source2ToolStripMenuItem.Text = "Source2"; // TODO: i10n
+            // 
+            // cs2DemoUpgradeToolStripMenuItem
+            // 
+            this.cs2DemoUpgradeToolStripMenuItem.Name = "cs2DemoUpgradeToolStripMenuItem";
+            this.cs2DemoUpgradeToolStripMenuItem.Size = new System.Drawing.Size(170, 22);
+            this.cs2DemoUpgradeToolStripMenuItem.Text = "CS2 Demo Upgrade"; // TODO: i10n
+            this.cs2DemoUpgradeToolStripMenuItem.Click += new System.EventHandler(this.MenuToolsSource2Cs2DemoUpgrade_Click);
             // 
             // toolStripMenuItem2
             // 
@@ -776,6 +794,8 @@
         private System.Windows.Forms.ToolStripMenuItem goldSrcToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem demoToolsToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem skyManagerToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem source2ToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem cs2DemoUpgradeToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem donateToolStripMenuItem;
         private System.Windows.Forms.ToolStripSeparator toolStripMenuItem5;
         private System.Windows.Forms.GroupBox groupBoxHelp;
