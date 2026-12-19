@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -24,7 +25,104 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
         }
 
         public string InputPath { get; }
+        public string OutputPath { get; set; }
+        public string Message { get; set; }
         public DemoUpgradeStatus Status { get; set; } = DemoUpgradeStatus.Queued;
+    }
+
+    internal sealed class DemoUpgradeBatch
+    {
+        public DemoUpgradeBatch(string arguments)
+        {
+            Arguments = arguments;
+        }
+
+        public string Arguments { get; }
+        public Dictionary<string, string> Outputs { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    [DataContract]
+    internal abstract class DemoUpgradeEvent
+    {
+        [DataMember(Name = "input")]
+        public string Input { get; set; }
+
+        [DataContract]
+        private sealed class EventHeader
+        {
+            [DataMember(Name = "event", IsRequired = true)]
+            public string Kind { get; set; }
+        }
+
+        public static DemoUpgradeEvent FromJson(string json)
+        {
+            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+            {
+                var header = (EventHeader)new DataContractJsonSerializer(typeof(EventHeader)).ReadObject(stream);
+                Type type;
+                switch (header.Kind)
+                {
+                    case "start": type = typeof(DemoUpgradeEventStart); break;
+                    case "progress": type = typeof(DemoUpgradeEventProgress); break;
+                    case "done": type = typeof(DemoUpgradeEventDone); break;
+                    case "error": type = typeof(DemoUpgradeEventError); break;
+                    default: return null;
+                }
+
+                stream.Position = 0;
+                return (DemoUpgradeEvent)new DataContractJsonSerializer(type).ReadObject(stream);
+            }
+        }
+    }
+
+    [DataContract]
+    internal sealed class DemoUpgradeEventStart : DemoUpgradeEvent
+    {
+        [DataMember(Name = "output")]
+        public string Output { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class DemoUpgradeEventProgress : DemoUpgradeEvent
+    {
+        [DataMember(Name = "stage")]
+        public string Stage { get; set; }
+        [DataMember(Name = "done")]
+        public long Done { get; set; }
+        [DataMember(Name = "total")]
+        public long Total { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class DemoUpgradeEventDone : DemoUpgradeEvent
+    {
+        [DataMember(Name = "output")]
+        public string Output { get; set; }
+        [DataMember(Name = "patch_from")]
+        public string PatchFrom { get; set; }
+        [DataMember(Name = "patch_to")]
+        public string PatchTo { get; set; }
+        [DataMember(Name = "bytes_in")]
+        public ulong BytesIn { get; set; }
+        [DataMember(Name = "bytes_out")]
+        public ulong BytesOut { get; set; }
+        [DataMember(Name = "elapsed_ms")]
+        public long ElapsedMs { get; set; }
+        [DataMember(Name = "warnings")]
+        public string[] Warnings { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class DemoUpgradeEventError : DemoUpgradeEvent
+    {
+        [DataMember(Name = "message")]
+        public string Message { get; set; }
+    }
+
+    internal sealed class DemoUpgradeRunResult
+    {
+        public bool Cancelled { get; set; }
+        public string FatalError { get; set; }
     }
 
     internal sealed class DemoUpgradeReleaseInfo

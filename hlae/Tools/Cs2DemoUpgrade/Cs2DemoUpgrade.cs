@@ -72,6 +72,226 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             return items;
         }
 
+        public List<DemoUpgradeBatch> PrepareBatches(IList<DemoUpgradeItem> items, string outputFolder)
+        {
+            if (outputFolder != null && !Directory.Exists(outputFolder))
+			{
+				throw new DirectoryNotFoundException($"Output folder does not exist: {outputFolder}");
+			}
+
+            var outputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var collisions = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in items)
+            {
+                string folder = outputFolder ?? Path.GetDirectoryName(item.InputPath);
+                string name = Path.GetFileNameWithoutExtension(item.InputPath) + "_upgraded" + Path.GetExtension(item.InputPath);
+                item.OutputPath = Path.Combine(folder, name);
+                if (!outputs.Add(item.OutputPath)) collisions.Add(name);
+            }
+
+            if (collisions.Count > 0)
+			{
+				throw new InvalidDataException("Multiple demos would write to the same output file:\n\n" +
+					string.Join("\n", collisions) + "\n\nRemove duplicate names or disable output folder.");
+			}
+
+            // Windows limit.
+            int maxArguments = 24 * 1024 - ExecutablePath.Length - 3;
+            const string flags = "--json --force";
+            string multiFilePrefix = flags;
+            if (outputFolder != null)
+            {
+                int trailingBackslashes = outputFolder.Length - outputFolder.TrimEnd('\\').Length;
+                string escapedFolder = outputFolder + new string('\\', trailingBackslashes);
+                multiFilePrefix += $" -o \"{escapedFolder}\"";
+            }
+
+            var batches = new List<DemoUpgradeBatch>();
+            int start = 0;
+            while (start < items.Count)
+            {
+                var inputs = new StringBuilder();
+                int end = start;
+                while (end < items.Count)
+                {
+                    string path = items[end].InputPath;
+                    if (multiFilePrefix.Length + inputs.Length + path.Length + 3 > maxArguments) break;
+
+                    inputs.Append(" \"").Append(path).Append('"');
+                    end++;
+                }
+
+                int inputCount = end - start;
+                string prefix;
+                if (inputCount == 1 && outputFolder != null)
+                {
+                    prefix = flags + $" -o \"{items[start].OutputPath}\"";
+                }
+                else
+                {
+                    prefix = multiFilePrefix;
+                }
+
+                if (inputCount == 0 || prefix.Length + inputs.Length > maxArguments)
+				{
+					throw new PathTooLongException($"Command line too long for {items[start].InputPath}");
+				}
+
+                var batch = new DemoUpgradeBatch(prefix + inputs);
+                for (int i = start; i < end; i++)
+                    batch.Outputs.Add(items[i].InputPath, items[i].OutputPath);
+                batches.Add(batch);
+                start = end;
+            }
+
+            return batches;
+        }
+
+        public Task<DemoUpgradeRunResult> RunAsync(IEnumerable<DemoUpgradeBatch> batches,
+            Action<DemoUpgradeEvent> onEvent, CancellationToken cancellationToken)
+        {
+            return Task.Run(() =>
+            {
+                var result = new DemoUpgradeRunResult();
+                try
+                {
+                    foreach (var batch in batches)
+                    {
+                        if (cancellationToken.IsCancellationRequested) break;
+                        result.FatalError = RunBatch(batch, onEvent, cancellationToken);
+                        if (result.FatalError != null) break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    result.FatalError = ex.Message;
+                }
+
+                result.Cancelled = cancellationToken.IsCancellationRequested;
+                return result;
+            });
+        }
+
+        private string RunBatch(DemoUpgradeBatch batch, Action<DemoUpgradeEvent> onEvent, CancellationToken cancellationToken)
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = ExecutablePath,
+                Arguments = batch.Arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+
+            var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var existingPartials = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var output in batch.Outputs.Values)
+            {
+                if (File.Exists(output + ".partial")) existingPartials.Add(output);
+            }
+            if (cancellationToken.IsCancellationRequested) return null;
+
+            using (var process = Process.Start(startInfo))
+            {
+                if (process == null) return "Could not start " + ExecutableName;
+
+                try
+                {
+                    using (cancellationToken.Register(() => StopProcess(process)))
+                    {
+                        return ReadBatchEvents(process, batch, active, onEvent, cancellationToken);
+                    }
+                }
+                catch (System.Runtime.Serialization.SerializationException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return null;
+                }
+                finally
+                {
+                    if (!process.HasExited)
+                    {
+                        StopProcess(process);
+                        process.WaitForExit();
+                    }
+
+                    string cleanupError = null;
+                    foreach (string input in active)
+                    {
+                        string output = batch.Outputs[input];
+                        if (existingPartials.Contains(output)) continue;
+                        try { File.Delete(output + ".partial"); }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            cleanupError = ex.Message;
+                        }
+                    }
+                    if (cleanupError != null) throw new IOException(cleanupError);
+                }
+            }
+        }
+
+        private static string ReadBatchEvents(Process process, DemoUpgradeBatch batch, HashSet<string> active,
+            Action<DemoUpgradeEvent> onEvent, CancellationToken cancellationToken)
+        {
+            var finished = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool failedInput = false;
+            string fatalError = null;
+
+            process.StandardInput.Close();
+            var stderr = process.StandardError.ReadToEndAsync();
+            string line;
+            while ((line = process.StandardOutput.ReadLine()) != null)
+            {
+                var ev = DemoUpgradeEvent.FromJson(line);
+                if (ev == null) continue;
+
+                if (ev is DemoUpgradeEventError failure && string.IsNullOrEmpty(failure.Input))
+                {
+                    fatalError = failure.Message ?? "Demo upgrade failed.";
+                    continue;
+                }
+
+                if (ev.Input == null || !batch.Outputs.ContainsKey(ev.Input))
+				{
+					throw new InvalidDataException("Unexpected demo path in CLI output.");
+				}
+
+                if (ev is DemoUpgradeEventStart)
+                {
+                    active.Add(ev.Input);
+                }
+                else if (ev is DemoUpgradeEventDone || ev is DemoUpgradeEventError)
+                {
+                    active.Remove(ev.Input);
+                    finished.Add(ev.Input);
+                    if (ev is DemoUpgradeEventError) failedInput = true;
+                }
+
+                onEvent(ev);
+            }
+
+            process.WaitForExit();
+            string error = stderr.GetAwaiter().GetResult().Trim();
+            if (cancellationToken.IsCancellationRequested) return null;
+            if (fatalError != null) return fatalError;
+
+            bool expectedExit = process.ExitCode == 0 || (process.ExitCode == 1 && failedInput);
+            if (expectedExit && finished.Count == batch.Outputs.Count) return null;
+            if (error.Length > 0) return error;
+            return $"{ExecutableName} exited with code {process.ExitCode} after reporting {finished.Count} of {batch.Outputs.Count} results.";
+        }
+
+        private static void StopProcess(Process process)
+        {
+            try { process.Kill(); }
+            catch (InvalidOperationException) { }
+        }
+
         public bool IsInstalled()
         {
             return File.Exists(ExecutablePath);
@@ -166,6 +386,7 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
 
                 ExtractZipSafely(tempZipPath, stagingRoot);
                 string resolvedStageDir = ResolveExtractedRoot(stagingRoot);
+                cancellationToken.ThrowIfCancellationRequested();
 
                 bool movedExistingToBackup = false;
                 try
