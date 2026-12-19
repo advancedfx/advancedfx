@@ -6,6 +6,27 @@ using System.Text;
 
 namespace AfxGui.Tools.Cs2DemoUpgrade
 {
+    internal enum DemoUpgradeStatus
+    {
+        Queued,
+        Upgrading,
+        Done,
+        DoneWithWarnings,
+        Failed,
+        Cancelled
+    }
+
+    internal sealed class DemoUpgradeItem
+    {
+        public DemoUpgradeItem(string inputPath)
+        {
+            InputPath = inputPath;
+        }
+
+        public string InputPath { get; }
+        public DemoUpgradeStatus Status { get; set; } = DemoUpgradeStatus.Queued;
+    }
+
     internal sealed class DemoUpgradeReleaseInfo
     {
         public DemoUpgradeReleaseInfo(string version, string tagName, string downloadUrl, string assetName, string releaseUrl)

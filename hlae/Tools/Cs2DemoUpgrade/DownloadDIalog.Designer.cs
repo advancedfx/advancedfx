@@ -59,7 +59,7 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             this.labelMessage.Margin = new System.Windows.Forms.Padding(0, 0, 0, 7);
             this.labelMessage.MaximumSize = new System.Drawing.Size(611, 0);
             this.labelMessage.Name = "labelMessage";
-            this.labelMessage.Size = new System.Drawing.Size(385, 49);
+            this.labelMessage.Size = new System.Drawing.Size(377, 48);
             this.labelMessage.TabIndex = 0;
             this.labelMessage.Text = "CS2 Demo Upgrade is a third-party tool licensed under GPLv3.\r\n\r\nDownload the late" +
     "st release and install it to:";
@@ -103,7 +103,7 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             // 
             this.labelStatus.AutoSize = true;
             this.labelStatus.ForeColor = System.Drawing.SystemColors.GrayText;
-            this.labelStatus.Location = new System.Drawing.Point(19, 137);
+            this.labelStatus.Location = new System.Drawing.Point(19, 128);
             this.labelStatus.Margin = new System.Windows.Forms.Padding(0, 0, 0, 10);
             this.labelStatus.MaximumSize = new System.Drawing.Size(611, 0);
             this.labelStatus.Name = "labelStatus";
@@ -113,22 +113,22 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             // labelPath
             // 
             this.labelPath.AutoSize = true;
-            this.labelPath.Location = new System.Drawing.Point(19, 73);
+            this.labelPath.Location = new System.Drawing.Point(19, 72);
             this.labelPath.Margin = new System.Windows.Forms.Padding(0, 0, 0, 12);
             this.labelPath.MaximumSize = new System.Drawing.Size(611, 0);
             this.labelPath.Name = "labelPath";
-            this.labelPath.Size = new System.Drawing.Size(246, 20);
+            this.labelPath.Size = new System.Drawing.Size(253, 16);
             this.labelPath.TabIndex = 1;
             this.labelPath.Text = "%APPDATA%\\HLAE\\cs2-demo-upgrade";
             // 
             // linkRepo
             // 
             this.linkRepo.AutoSize = true;
-            this.linkRepo.Location = new System.Drawing.Point(19, 105);
+            this.linkRepo.Location = new System.Drawing.Point(19, 100);
             this.linkRepo.Margin = new System.Windows.Forms.Padding(0, 0, 0, 12);
             this.linkRepo.MaximumSize = new System.Drawing.Size(611, 0);
             this.linkRepo.Name = "linkRepo";
-            this.linkRepo.Size = new System.Drawing.Size(352, 20);
+            this.linkRepo.Size = new System.Drawing.Size(356, 16);
             this.linkRepo.TabIndex = 2;
             this.linkRepo.TabStop = true;
             this.linkRepo.Text = "Source: https://github.com/ChetdeJong/cs2-demo-upgrade";

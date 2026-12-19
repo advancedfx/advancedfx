@@ -8,7 +8,9 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
 {
     internal partial class DownloadDialog : Form
     {
+        private const string TrustWarning = "By clicking Download, you confirm that you trust this source.";
         private readonly Cs2DemoUpgradeMain m_Service;
+        private readonly DemoUpgradeReleaseInfo m_Update;
         private CancellationTokenSource m_Cts;
 
         private DownloadDialog()
@@ -16,23 +18,39 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             InitializeComponent();
         }
 
-        internal DownloadDialog(Cs2DemoUpgradeMain service)
+        internal DownloadDialog(Cs2DemoUpgradeMain service, DemoUpgradeReleaseInfo update = null)
             : this()
         {
             m_Service = service;
-            this.Icon = Program.Icon;
-            this.labelPath.Text = service.InstallDir;
+            m_Update = update;
+            Icon = Program.Icon;
+            AutoSize = true;
+            labelPath.Text = service.InstallDir;
+            labelStatus.Text = TrustWarning;
+            labelStatus.ForeColor = SystemColors.ControlText;
 
-            string sourcePrefix = "Source: ";
-            this.linkRepo.Text = sourcePrefix + Cs2DemoUpgradeMain.RepoUrl;
-            this.linkRepo.LinkArea = new LinkArea(sourcePrefix.Length, Cs2DemoUpgradeMain.RepoUrl.Length);
+            if (update != null)
+            {
+                Text = "Update CS2 Demo Upgrade";
+                labelMessage.Text = $"Update CS2 Demo Upgrade to version {update.Version}?\r\n\r\n" +
+                    "This replaces all files in the following folder, including any you added.";
+            }
+
+            const string prefix = "Source: ";
+            string source = update == null
+                ? Cs2DemoUpgradeMain.RepoUrl + "/releases/latest"
+                : Cs2DemoUpgradeMain.RepoUrl + "/releases/tag/" + Uri.EscapeDataString(update.TagName);
+            linkRepo.UseMnemonic = false;
+            linkRepo.Text = prefix + source;
+            linkRepo.Links.Clear();
+            linkRepo.Links.Add(prefix.Length, source.Length, source);
         }
 
         private void LinkRepo_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
             try
             {
-                Process.Start(Cs2DemoUpgradeMain.RepoUrl);
+                Process.Start((string)e.Link.LinkData);
             }
             catch
             {
@@ -43,13 +61,12 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
         {
             m_Cts = new CancellationTokenSource();
             buttonDownload.Enabled = false;
-            labelStatus.ForeColor = SystemColors.ControlText;
             labelStatus.Text = "Downloading and installing cs2-demo-upgrade...";
             UseWaitCursor = true;
 
             try
             {
-                DemoUpgradeReleaseInfo release = await m_Service.CheckLatestReleaseAsync(m_Cts.Token);
+                DemoUpgradeReleaseInfo release = m_Update ?? await m_Service.CheckLatestReleaseAsync(m_Cts.Token);
                 await m_Service.DownloadAndInstallAsync(release, m_Cts.Token);
 
                 if (!IsDisposed)
@@ -72,7 +89,7 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
                 {
                     UseWaitCursor = false;
                     buttonDownload.Enabled = true;
-                    labelStatus.Text = "";
+                    labelStatus.Text = TrustWarning;
                     MessageBox.Show(
                         this,
                         "Failed to download cs2-demo-upgrade:\n\n" + ex.Message,

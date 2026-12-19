@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -37,9 +39,98 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             get { return Path.Combine(m_InstallDir, ExecutableName); }
         }
 
+        public static List<DemoUpgradeItem> CollectDemoFiles(IEnumerable<string> paths, IEnumerable<string> existingPaths)
+        {
+            var seen = new HashSet<string>(existingPaths, StringComparer.OrdinalIgnoreCase);
+            var items = new List<DemoUpgradeItem>();
+            foreach (string path in paths)
+            {
+                string[] files;
+                if (Directory.Exists(path))
+                {
+                    files = Directory.GetFiles(path, "*.dem", SearchOption.TopDirectoryOnly);
+                    Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                }
+                else if (File.Exists(path))
+                {
+                    files = new[] { path };
+                }
+                else continue;
+
+                foreach (string file in files)
+                {
+                    if (!file.EndsWith(".dem", StringComparison.OrdinalIgnoreCase)
+                        || file.EndsWith("_upgraded.dem", StringComparison.OrdinalIgnoreCase))
+					{
+						continue;
+					}
+
+                    string fullPath = Path.GetFullPath(file);
+                    if (seen.Add(fullPath)) items.Add(new DemoUpgradeItem(fullPath));
+                }
+            }
+            return items;
+        }
+
         public bool IsInstalled()
         {
             return File.Exists(ExecutablePath);
+        }
+
+        public Task<Version> GetInstalledVersionAsync(CancellationToken cancellationToken)
+        {
+            return Task.Run(GetInstalledVersion, cancellationToken);
+        }
+
+        private Version GetInstalledVersion()
+        {
+            if (!IsInstalled()) return null;
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = ExecutablePath,
+                Arguments = "--version",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                StandardOutputEncoding = Encoding.UTF8
+            };
+
+            using (var process = Process.Start(startInfo))
+            {
+                if (process == null) return null;
+
+                process.StandardInput.Close();
+                var stdout = process.StandardOutput.ReadToEndAsync();
+                if (!process.WaitForExit(5000))
+                {
+                    try { process.Kill(); } catch { }
+                    return null;
+                }
+
+                if (process.ExitCode != 0)
+                    return null;
+
+                return ParseVersionOutput(stdout.GetAwaiter().GetResult());
+            }
+        }
+
+        public static Version ParseVersionOutput(string stdout)
+        {
+            const string prefix = "cs2-demo-upgrade ";
+            using (var reader = new StringReader(stdout ?? string.Empty))
+            {
+                string line = reader.ReadLine();
+                if (line == null || !line.StartsWith(prefix, StringComparison.Ordinal)) return null;
+
+                if (!Version.TryParse(line.Substring(prefix.Length), out var version))
+				{
+					return null;
+				}
+
+                return version;
+            }
         }
 
         public async Task<DemoUpgradeReleaseInfo> CheckLatestReleaseAsync(CancellationToken cancellationToken)
