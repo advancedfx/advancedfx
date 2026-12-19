@@ -13,7 +13,6 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
         private void InitializeComponent()
         {
             this.components = new System.ComponentModel.Container();
-            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(Cs2DemoUpgradeForm));
             this.rootPanel = new System.Windows.Forms.TableLayoutPanel();
             this.tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
             this.linkGithub = new System.Windows.Forms.LinkLabel();
@@ -351,12 +350,12 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             // File
             // 
             this.File.Text = "File";
-            this.File.Width = 220;
+            this.File.Width = 300;
             // 
             // Details
             // 
             this.Details.Text = "Details";
-            this.Details.Width = 260;
+            this.Details.Width = 520;
             // 
             // contextMenuStrip1
             // 
@@ -384,7 +383,6 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             // 
             this.ClientSize = new System.Drawing.Size(1020, 516);
             this.Controls.Add(this.rootPanel);
-            this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.MinimumSize = new System.Drawing.Size(560, 380);

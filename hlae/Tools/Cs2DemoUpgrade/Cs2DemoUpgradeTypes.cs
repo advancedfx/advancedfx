@@ -19,15 +19,17 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
 
     internal sealed class DemoUpgradeItem
     {
-        public DemoUpgradeItem(string inputPath)
+        public DemoUpgradeItem(string inputPath, long fileSize)
         {
             InputPath = inputPath;
+			FileSize = fileSize;
         }
 
         public string InputPath { get; }
         public string OutputPath { get; set; }
         public string Message { get; set; }
         public DemoUpgradeStatus Status { get; set; } = DemoUpgradeStatus.Queued;
+		public long FileSize { get; }
     }
 
     internal sealed class DemoUpgradeBatch

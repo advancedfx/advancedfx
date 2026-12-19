@@ -21,11 +21,16 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
         private Cs2DemoUpgradeForm()
         {
             InitializeComponent();
+			this.Icon = Program.Icon;
         }
 
         internal Cs2DemoUpgradeForm(Cs2DemoUpgradeMain service) : this()
         {
             m_Service = service;
+            var settings = GlobalConfig.Instance.Settings.Cs2DemoUpgrade;
+            outputFolderText.Text = settings.OutputFolder;
+            outputFolderBrowserDialog.SelectedPath = settings.OutputFolder;
+            checkUseOutputFolder.Checked = settings.UseOutputFolder;
             Shown += Cs2DemoUpgradeForm_Shown;
             buttonUpdate.Click += ButtonUpdate_Click;
             openFileDialog1.FileName = "";
@@ -34,6 +39,13 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             demosListView.DragDrop += DemosListView_DragDrop;
             demosListView.SelectedIndexChanged += (sender, e) => UpdateQueueControls();
             demosListView.ItemActivate += ShowDetails;
+			demosListView.ListViewItemSorter = Comparer<ListViewItem>.Create((a, b) =>
+			{
+				var left = (DemoUpgradeItem)a.Tag;
+				var right = (DemoUpgradeItem)b.Tag;
+
+				return right.FileSize.CompareTo(left.FileSize);
+			});
             var details = contextMenuStrip1.Items.Add("Show details", null, ShowDetails);
             var explore = contextMenuStrip1.Items.Add("Show output in Explorer", null, ShowOutput);
             contextMenuStrip1.Opening += (sender, e) =>
@@ -202,7 +214,12 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
         private async void RunButton_Click(object sender, EventArgs e)
         {
             var rows = demosListView.Items.Cast<ListViewItem>().ToArray();
-            var items = rows.Select(row => new DemoUpgradeItem(((DemoUpgradeItem)row.Tag).InputPath)).ToArray();
+            var items = rows.Select(row => 
+			{
+				var item = (DemoUpgradeItem)row.Tag;
+				return new DemoUpgradeItem(item.InputPath, item.FileSize);
+			}).ToArray();
+
             string outputFolder = checkUseOutputFolder.Checked ? outputFolderText.Text : null;
             List<DemoUpgradeBatch> batches;
             try
@@ -379,6 +396,7 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
 
         private void checkUseOutputFolder_CheckedChanged(object sender, EventArgs e)
         {
+            GlobalConfig.Instance.Settings.Cs2DemoUpgrade.UseOutputFolder = checkUseOutputFolder.Checked;
             UpdateQueueControls();
         }
 
@@ -403,6 +421,7 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             if (outputFolderBrowserDialog.ShowDialog(this) == DialogResult.OK)
             {
                 outputFolderText.Text = outputFolderBrowserDialog.SelectedPath;
+                GlobalConfig.Instance.Settings.Cs2DemoUpgrade.OutputFolder = outputFolderText.Text;
                 UpdateQueueControls();
             }
         }

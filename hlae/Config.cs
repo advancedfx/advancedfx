@@ -152,6 +152,12 @@ public class CfgCustomLoader
 }
 
 
+public class CfgCs2DemoUpgrade
+{
+    public Boolean UseOutputFolder;
+    public String OutputFolder = "";
+}
+
 public class CfgDemoTools
 {
     public String OutputFolder;
@@ -255,6 +261,7 @@ public class CfgSettings
     public CfgLauncher Launcher;
     public CfgCustomLoader CustomLoader;
     public CfgDemoTools DemoTools;
+    public CfgCs2DemoUpgrade Cs2DemoUpgrade;
     public SByte UpdateCheck;
     public Guid IgnoreUpdateGuid;
     public SByte VacWarningOk;
@@ -294,6 +301,7 @@ public class CfgSettings
 
     private void ThisDefault()
     {
+        Cs2DemoUpgrade = new CfgCs2DemoUpgrade();
         UpdateCheck = 0;
         VacWarningOk = 0;
         EpilepsyWarningOk = 0;

@@ -66,7 +66,11 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
 					}
 
                     string fullPath = Path.GetFullPath(file);
-                    if (seen.Add(fullPath)) items.Add(new DemoUpgradeItem(fullPath));
+                    if (seen.Add(fullPath)) 
+					{
+						var fileInfo = new FileInfo(fullPath);
+						items.Add(new DemoUpgradeItem(fullPath, fileInfo.Length));
+					}
                 }
             }
             return items;
