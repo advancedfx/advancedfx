@@ -27,6 +27,7 @@ struct ClientDllOffsets_t {
 		ptrdiff_t m_iHealth = 0; // int32
 		ptrdiff_t m_iTeamNum = 0; // uint8
 		ptrdiff_t m_hOwnerEntity = 0; // CHandle<C_BaseEntity>
+		ptrdiff_t m_bPredictable = 0; // bool
 	} C_BaseEntity;
 
 	struct C_BaseModelEntity {
@@ -74,6 +75,10 @@ struct ClientDllOffsets_t {
 		ptrdiff_t m_pObserverServices = 0; // CPlayer_ObserverServices*
 		ptrdiff_t m_pCameraServices = 0; // CPlayer_CameraServices*
 	} C_BasePlayerPawn;
+
+	struct C_CSPlayerPawn {
+		ptrdiff_t m_bIsBuyMenuOpen = 0; // bool
+	} C_CSPlayerPawn;
 
 	struct CPlayer_CameraServices {
 		ptrdiff_t m_hViewEntity = 0; // CHandle< CBaseEntity >

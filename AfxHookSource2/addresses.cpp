@@ -12,6 +12,12 @@ using namespace Afx::BinUtils;
 
 AFXADDR_DEF(cs2_engine_HostStateRequest_Start)
 AFXADDR_DEF(cs2_engine_CRenderService_OnClientOutput)
+AFXADDR_DEF(cs2_engine_CNetworkGameClient_ProcessServerInfo)
+AFXADDR_DEF_INVALID(cs2_engine_CSVCMsg_ServerInfo_is_hltv_offset)
+AFXADDR_DEF_INVALID(cs2_engine_CSVCMsg_ServerInfo_player_slot_offset)
+AFXADDR_DEF_INVALID(cs2_engine_CNetworkGameClient_m_nPlayerSlot_offset)
+AFXADDR_DEF_INVALID(cs2_engine_CNetworkGameClient_m_bIsHLTV_offset)
+AFXADDR_DEF(cs2_engine_PacketEntitiesFilter_FilterMessage)
 
 AFXADDR_DEF_INVALID(cs2_scenesystem_CSceneSystem_WaitForRenderingToComplete_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_scenesystem_CSceneSystem_FrameUpdate_vtable_idx)
@@ -119,6 +125,16 @@ AFXADDR_DEF(cs2_client_CGameEventManager_FreeEvent)
 AFXADDR_DEF(cs2_client_CViewRender_SetUpView_IsPlayingDemo)
 AFXADDR_DEF(cs2_client_CViewRender_UnkMakeMatrix)
 AFXADDR_DEF(cs2_client_GetSplitScreenPlayer)
+AFXADDR_DEF(cs2_client_C_CSPlayerPawn_GetRenderEyeAngles)
+AFXADDR_DEF_INVALID(cs2_client_C_CSPlayerPawn_m_bIsLocalPlayer_offset)
+AFXADDR_DEF(cs2_client_CCSDemoController_InitForDemo)
+AFXADDR_DEF(cs2_client_C_CSObserverPawn_vtable)
+AFXADDR_DEF(cs2_client_CCSDemoController_Update)
+AFXADDR_DEF_INVALID(cs2_client_CCSDemoController_m_pObserverServices_offset)
+AFXADDR_DEF_INVALID(cs2_client_CCSDemoController_m_hObservedTarget_offset)
+AFXADDR_DEF(cs2_client_GetObserverCrosshair)
+AFXADDR_DEF(cs2_client_CCSGO_Scoreboard_Show)
+AFXADDR_DEF(cs2_client_g_bIsHLTV)
 AFXADDR_DEF_INVALID(cs2_client_CSource2Client_Connect_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_client_CSource2Client_Init_vtable_idx)
 AFXADDR_DEF_INVALID(cs2_client_CSource2Client_Shutdown_vtable_idx)
@@ -218,6 +234,10 @@ AfxAddr ResolveVtableIdx32(AfxAddr addr, size_t dispOfs) {
 
 AfxAddr ResolveDisp32(AfxAddr addr, size_t dispOfs) {
 	return *(uint32_t*)(addr + dispOfs);
+}
+
+AfxAddr ResolveDisp8(AfxAddr addr, size_t dispOfs) {
+	return *(uint8_t*)(addr + dispOfs);
 }
 
 /// <returns>Function at index of the vtable of mangledClass or 0 if the vtable is not found.</returns>
@@ -350,6 +370,48 @@ void Addresses_InitEngine2Dll(AfxAddr engine2Dll)
 		if (!result.IsEmpty()) AFXADDR_SET(cs2_engine_HostStateRequest_Start, result.Start);
 		else ADDR_MISSING(cs2_engine_HostStateRequest_Start);
     }
+
+	// mirv_pov (MirvPov.cpp)
+	//
+	// references "CL:  CNetworkGameClient::ProcessServerInfo\n".
+	{
+		AfxAddr addr = FindVtableFn(engine2Dll, ".?AVCNetworkGameClient@@", 101);
+		// after log and before CALL  CNetworkGameClientBase::vfunction102 (101 index)
+		AfxAddr match = addr ? FindPattern(MemRange(addr, addr + 0x80), "0F B6 87 ?? ?? ?? ?? 48 8B D7 48 8B CB 88 83 ?? ?? ?? ?? E8") : 0;
+		if (match) {
+			AFXADDR_SET(cs2_engine_CNetworkGameClient_ProcessServerInfo, addr);
+			AFXADDR_SET(cs2_engine_CSVCMsg_ServerInfo_is_hltv_offset, ResolveDisp32(match, 3));
+			AFXADDR_SET(cs2_engine_CNetworkGameClient_m_bIsHLTV_offset, ResolveDisp32(match, 15));
+
+			// follow CALL  CNetworkGameClientBase::vfunction102
+			AfxAddr baseAddr = ResolveRel32(match, 20, 24);
+			AfxAddr addr2 = FindPattern(MemRange(baseAddr, baseAddr + 0x400), "45 8B 85 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 49 8B CE FF 15");
+			// KeyValues::SetInt(pKVar8,"player",*(int *)((longlong)param_1 + 0x9c));
+			if (addr2 && 0 == strcmp((const char*)ResolveRel32(addr2, 10, 14), "player")) {
+				AFXADDR_SET(cs2_engine_CSVCMsg_ServerInfo_player_slot_offset, ResolveDisp32(addr2, 3));
+			} else ADDR_MISSING(cs2_engine_CSVCMsg_ServerInfo_player_slot_offset);
+		} else {
+			ADDR_MISSING(cs2_engine_CNetworkGameClient_ProcessServerInfo);
+			ADDR_MISSING(cs2_engine_CSVCMsg_ServerInfo_is_hltv_offset);
+			ADDR_MISSING(cs2_engine_CNetworkGameClient_m_bIsHLTV_offset);
+			ADDR_MISSING(cs2_engine_CSVCMsg_ServerInfo_player_slot_offset);
+		}
+	}
+
+	// *param_1 = *(undefined4 *)(DAT_1809afb70 + 0xf8 + (longlong)param_2 * 0x18);
+	// return param_1;
+	{
+		AfxAddr addr = FindVtableFn(engine2Dll, ".?AVCEngineClient@@", 34);
+		AfxAddr match = addr ? FindPattern(MemRange(addr, addr + 0x40), "48 8D 0C 40 41 8B 84 C9 ?? ?? ?? ??") : 0;
+		if (match) AFXADDR_SET(cs2_engine_CNetworkGameClient_m_nPlayerSlot_offset, ResolveDisp32(match, 8));
+		else ADDR_MISSING(cs2_engine_CNetworkGameClient_m_nPlayerSlot_offset);
+	}
+
+	// the only function in it's vtable 
+	// references "Expecting to drop next net message to be of type %u, but next message was type %u!?  Not dropped\n"
+	if (AfxAddr addr = FindVtableFn(engine2Dll, ".?AVPacketEntitiesFilter@@", 0)) {
+		AFXADDR_SET(cs2_engine_PacketEntitiesFilter_FilterMessage, addr);
+	} else ADDR_MISSING(cs2_engine_PacketEntitiesFilter_FilterMessage);
 
     /*  cs2_engine_CRenderService_OnClientOutput
 
@@ -658,8 +720,8 @@ void Addresses_InitClientDll(AfxAddr clientDll) {
 	{
 		MemRange result = FindPatternString(textRange, "F3 0F 10 53 ?? E8 ?? ?? ?? ?? 45 84 E4 75 0F 40 84 F6 75 ?? F3 0F 10 15 ?? ?? ?? ?? EB 05 F3 0F 10 53 ??");
 		if (!result.IsEmpty()) {
-			AFXADDR_SET(cs2_client_CCSGO_HudDeathNotice_lifetime_offset, *(uint8_t*)(result.Start + 4));
-			AFXADDR_SET(cs2_client_CCSGO_HudDeathNotice_lifetimemod_offset, *(uint8_t*)(result.Start + 34));
+			AFXADDR_SET(cs2_client_CCSGO_HudDeathNotice_lifetime_offset, ResolveDisp8(result.Start, 4));
+			AFXADDR_SET(cs2_client_CCSGO_HudDeathNotice_lifetimemod_offset, ResolveDisp8(result.Start, 34));
 		}
 		else {
 			ADDR_MISSING(cs2_client_CCSGO_HudDeathNotice_lifetime_offset);
@@ -1075,6 +1137,74 @@ LAB_1809a7de1
 	if (AfxAddr addr = FindPattern(textRange, "48 83 EC ?? 83 F9 ?? 75 ?? 48 8B 0D ?? ?? ?? ?? 48 8D 54 24 ?? 48 8B 01 FF 90 ?? ?? ?? ?? 8B 08 48 63 C1 48 8D 0D ?? ?? ?? ?? 48 8B 04 C1 48 83 C4 ?? C3"))
 		AFXADDR_SET(cs2_client_GetSplitScreenPlayer, addr);
 	else ADDR_MISSING(cs2_client_GetSplitScreenPlayer);
+
+	// mirv_pov (MirvPov.cpp)
+	//
+	{
+		AfxAddr vidx = AFXADDR_GET(cs2_client_CEntityInstance_GetRenderEyeAngles_vtable_idx);
+		AfxAddr addr = (vidx != AFXADDR_INVALID) ? FindVtableFn(clientDll, ".?AVC_CSPlayerPawn@@", vidx) : 0;
+		//  if (((DAT_182536520 == 0) &&
+		// (((DAT_18255a0f5 == '\0' || (*(char *)(DAT_18255b370 + 0x58) == '\0')) &&
+		// (iVar1 = FUN_1805012c0(&PTR_vftable_1821faf20), iVar1 == 0)))) &&
+		// ((*(char *)(param_1 + 0x569) != '\0' || (*(char *)(param_1 + 0x14c5) != '\0')))) { <------
+		AfxAddr match = addr ? FindPattern(MemRange(addr, addr + 0x80), "38 83 ?? ?? ?? ?? 75 ?? 38 83 ?? ?? ?? ?? 74") : 0;
+		if (match) {
+			AFXADDR_SET(cs2_client_C_CSPlayerPawn_GetRenderEyeAngles, addr);
+			AFXADDR_SET(cs2_client_C_CSPlayerPawn_m_bIsLocalPlayer_offset, ResolveDisp32(match, 10));
+		} else {
+			ADDR_MISSING(cs2_client_C_CSPlayerPawn_GetRenderEyeAngles);
+			ADDR_MISSING(cs2_client_C_CSPlayerPawn_m_bIsLocalPlayer_offset);
+		}
+	}
+
+	// See CSource2Client vtable idx 64, it gets CCSDemoController::vftable and then jumps to this function.
+	if (AfxAddr addr = FindPattern(textRange, "48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC ?? 48 8B F9 48 8B F2 33 C9 E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 0F 84")) {
+		AFXADDR_SET(cs2_client_CCSDemoController_InitForDemo, addr);
+	} else ADDR_MISSING(cs2_client_CCSDemoController_InitForDemo);
+
+	if (AfxAddr addr = FindClassVtable((HMODULE)clientDll, ".?AVC_CSObserverPawn@@", 0, 0)) {
+		AFXADDR_SET(cs2_client_C_CSObserverPawn_vtable, addr);
+	} else ADDR_MISSING(cs2_client_C_CSObserverPawn_vtable);
+
+	// starts with
+	// if (*(char *)(param_1 + 0x40) == '\0') {
+    // return;
+	// }
+	// if (*(char *)(param_1 + 0x20) != '\0') {
+	{
+		AfxAddr addr = FindVtableFn(clientDll, ".?AVCCSDemoController@@", 28);
+		// lVar6 = (**(code **)(**(longlong **)(param_1 + 0x30) + 0x108))();
+		// uVar7 = *(uint *)(param_1 + 0x6c);
+		AfxAddr match = addr ? FindPattern(MemRange(addr, addr + 0x100), "E8 ?? ?? ?? ?? 48 8B 4B ?? 48 8B 01 FF 90 ?? ?? ?? ?? 8B 53 ??") : 0;
+		if (match) {
+			AFXADDR_SET(cs2_client_CCSDemoController_Update, addr);
+			AFXADDR_SET(cs2_client_CCSDemoController_m_pObserverServices_offset, ResolveDisp8(match, 8));
+			AFXADDR_SET(cs2_client_CCSDemoController_m_hObservedTarget_offset, ResolveDisp8(match, 20));
+		} else {
+			ADDR_MISSING(cs2_client_CCSDemoController_Update);
+			ADDR_MISSING(cs2_client_CCSDemoController_m_pObserverServices_offset);
+			ADDR_MISSING(cs2_client_CCSDemoController_m_hObservedTarget_offset);
+		}
+	}
+
+	// references "CSGO-y9Qw8-sCzPb-jORFu-ov6L8-GwMXL""
+	if (AfxAddr addr = FindPattern(textRange, "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 57 48 83 EC ?? 48 8B FA 48 8B E9 48 85 D2")) {
+		AFXADDR_SET(cs2_client_GetObserverCrosshair, addr);
+	} else ADDR_MISSING(cs2_client_GetObserverCrosshair);
+
+	// find function that has "Scoreboard: Tried to handle mouse enable binding while hidden."
+	// then see xrefs to it, there are only 2 callers
+	// it should start like this
+	// cVar2 = (**(code **)(*DAT_18255a0d0 + 0x150))();
+	// if ((cVar2 == '\0') ||
+	if (AfxAddr addr = FindPattern(textRange, "40 53 56 48 83 EC ?? 48 8B F1 48 8B DA 48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 90 ?? ?? ?? ?? 84 C0 74 ?? 80 3D ?? ?? ?? ?? 00 0F 84")) {
+		AFXADDR_SET(cs2_client_CCSGO_Scoreboard_Show, addr);
+		// CMP byte ptr [DAT_18255a0f5 ],0x0
+		AFXADDR_SET(cs2_client_g_bIsHLTV, ResolveRel32(addr, 35, 40));
+	} else {
+		ADDR_MISSING(cs2_client_CCSGO_Scoreboard_Show);
+		ADDR_MISSING(cs2_client_g_bIsHLTV);
+	}
 
 	// Source2Client interface (vtable of the interface returned by client.dll's CreateInterface):
 	AFXADDR_SET(cs2_client_CSource2Client_Connect_vtable_idx, 0);

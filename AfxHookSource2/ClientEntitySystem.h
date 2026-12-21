@@ -75,4 +75,7 @@ extern GetEntityFromIndex_t g_GetEntityFromIndex;
 
 extern void ** g_pEntityList;
 
+typedef CEntityInstance * (__fastcall * ClientDll_GetSplitScreenPlayer_t)(int slot);
+extern ClientDll_GetSplitScreenPlayer_t g_ClientDll_GetSplitScreenPlayer;
+
 int GetHighestEntityIndex();

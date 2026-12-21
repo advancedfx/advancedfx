@@ -22,6 +22,7 @@
 #include "MirvCommands.h"
 #include "MirvColors.h"
 #include "MirvFix.h"
+#include "MirvPov.h"
 #include "MirvTime.h"
 
 #include "../deps/release/prop/AfxHookSource/SourceSdkShared.h"
@@ -1468,6 +1469,8 @@ void  new_CS2_Client_FrameStageNotify(void* This, SOURCESDK::CS2::ClientFrameSta
 		break;
 	}
 
+	MirvPov_OnFrameStageNotify();
+
 	AfxHookSource2Rs_Engine_OnClientFrameStageNotify(curStage, true);
 
 	old_CS2_Client_FrameStageNotify(This, curStage);
@@ -2070,6 +2073,7 @@ void LibraryHooksW(HMODULE hModule, LPCWSTR lpLibFileName)
 
 		Addresses_InitEngine2Dll((AfxAddr)hModule);
 		MirvFix_InitEngine2();
+		MirvPov_InitEngine2();
 
 		HookEngineDll(hModule);
 
@@ -2122,6 +2126,8 @@ void LibraryHooksW(HMODULE hModule, LPCWSTR lpLibFileName)
 		HookMirvCommands(hModule);
 
 		HookViewmodel(hModule);
+
+		MirvPov_InitClient();
 
 		HookPanoramaClient(hModule);
 

@@ -679,7 +679,6 @@ extern "C" const char* afx_hook_source2_get_entity_ref_sanitized_player_name(voi
     return nullptr;
 }
 
-typedef CEntityInstance *  (__fastcall * ClientDll_GetSplitScreenPlayer_t)(int slot);
 ClientDll_GetSplitScreenPlayer_t g_ClientDll_GetSplitScreenPlayer = nullptr;
 
 bool Hook_GetSplitScreenPlayer( void* pAddr) {
