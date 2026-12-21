@@ -261,7 +261,7 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             // 
             // outputFolderText
             // 
-            this.outputFolderText.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.outputFolderText.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.outputFolderText.BackColor = System.Drawing.SystemColors.ControlLightLight;
             this.outputFolderText.Enabled = false;
             this.outputFolderText.Location = new System.Drawing.Point(142, 5);
@@ -383,8 +383,6 @@ namespace AfxGui.Tools.Cs2DemoUpgrade
             // 
             this.ClientSize = new System.Drawing.Size(1020, 516);
             this.Controls.Add(this.rootPanel);
-            this.MaximizeBox = false;
-            this.MinimizeBox = false;
             this.MinimumSize = new System.Drawing.Size(560, 380);
             this.Name = "Cs2DemoUpgradeForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
