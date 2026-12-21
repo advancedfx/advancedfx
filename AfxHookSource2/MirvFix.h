@@ -8,6 +8,7 @@ extern CAfxImportsHook g_Import_SceneSystem;
 extern CAfxImportsHook g_Import_panorama;
 
 void MirvFix_InitEngine2();
+void MirvFix_InitVoiceUi();
 bool MirvFix_QueueRecordStart(float hostFramerate, std::function<void()> start);
 void MirvFix_OnRecordEnd();
 

@@ -203,6 +203,8 @@ AFXADDR_DEF(cs2_engine_AdvanceTime_remainder_offset)
 AFXADDR_DEF(cs2_engine_AdvanceTime_tick_interval_offset)
 AFXADDR_DEF(cs2_engine_AdvanceTime_host_framerate_offset_offset)
 AFXADDR_DEF(cs2_engine_AdvanceTime_mode_offset)
+AFXADDR_DEF(cs2_client_CServerVoice_OnVoiceData)
+AFXADDR_DEF(cs2_client_CServerVoice_Clear)
 
 namespace {
 
@@ -1205,6 +1207,19 @@ LAB_1809a7de1
 		ADDR_MISSING(cs2_client_CCSGO_Scoreboard_Show);
 		ADDR_MISSING(cs2_client_g_bIsHLTV);
 	}
+
+	// references "sounds/ServerVoice.vsnd"
+	if (AfxAddr addr = FindPattern(textRange, "48 89 4C 24 08 55 53 57 41 54 41 55 41 56 48 8D 6C 24")) {
+		AFXADDR_SET(cs2_client_CServerVoice_OnVoiceData, addr);
+	} else ADDR_MISSING(cs2_client_CServerVoice_OnVoiceData);
+
+	// starts with 
+	// if (0 < DAT_18222a724) {
+	// _DAT_18222a720 = 0xffffffff;
+	// DAT_18222a724 = 0;
+	if (AfxAddr addr = FindVtableFn(clientDll, ".?AVC_ServerVoiceHandlerInit@@", 4)) {
+		AFXADDR_SET(cs2_client_CServerVoice_Clear, addr);
+	} else ADDR_MISSING(cs2_client_CServerVoice_Clear);
 
 	// Source2Client interface (vtable of the interface returned by client.dll's CreateInterface):
 	AFXADDR_SET(cs2_client_CSource2Client_Connect_vtable_idx, 0);
