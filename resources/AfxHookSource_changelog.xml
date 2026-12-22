@@ -6,6 +6,16 @@
 
 <release>
 <name>AfxHookSource</name>
+<version>1.136.1</version>
+<time>2026-12-22T13:51Z</time>
+<changes>
+<change type="fixed">Adjusted for latest Black Mesa version (2026-11-28). Thanks @dtugend</change>
+</changes>
+</release>
+
+
+<release>
+<name>AfxHookSource</name>
 <version>1.136.0</version>
 <time>2026-11-06T23:30Z</time>
 <changes>

@@ -6,6 +6,21 @@
 
 <release>
 <name>AfxHookSource2</name>
+<version>0.43.0</version>
+<time>2026-12-22T13:51Z</time>
+<changes>
+<change type="updated">Refactored most pattern matching into a single file. Results in fewer error popup when launching with an incompatible cs2 (e.g. after a breaking update). Thanks @dtugend</change>
+<change type="updated">Updated mirv_panorama. Now supports setting and resetting any style, better panel matching with new filters, also broader scope of available panels. See in-game help when entering mirv_panorama command and also wiki for more info.</change>
+<change type="added">Added mirv_fix demoClock (enabled by default) to normalize demo clock on pause/recording start, which results in a repeatable recordings (frame to frame). Thanks @jhohen217</change>
+<change type="added">Added mirv_endofmatch pause (disabled by default) to pause demo at the end of playback. Useful when used with mirv_endofmatch 0. Thanks @Co1Swet</change>
+<change type="added">Added mirv_pov to turn CSTV demo into fake POV one. There is difference with CSGO one, see wiki for more information.</change>
+<change type="added">Added mirv_fix voiceUi to show talking players in HUD during demo playback. Useful in combination with mirv_pov and mirv_script_voice.js snippet. See example on wiki.</change>
+</changes>
+</release>
+
+
+<release>
+<name>AfxHookSource2</name>
 <version>0.42.2</version>
 <time>2026-11-24T03:00Z</time>
 <changes>

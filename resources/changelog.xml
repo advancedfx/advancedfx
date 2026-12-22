@@ -6,6 +6,19 @@
 
 <release>
 <name>HLAE</name>
+<version>2.194.0</version>
+<time>2026-12-22T13:51Z</time>
+<changes>
+<change type="updated">Added GUI for cs2-demo-upgrade (optional download) to launcher, see Tools > Source2 > CS2 Demo upgrade</change>
+<change type="updated">Included AfxHookGoldSrc 2.26.1 (2026-12-22T13:51Z)</change>
+<change type="updated">Included AfxHookSource 1.136.1 (2026-12-22T13:51Z)</change>
+<change type="updated">Included AfxHookSource2 0.43.0 (2026-12-22T13:51Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
 <version>2.193.2</version>
 <time>2026-11-24T03:00Z</time>
 <changes>
