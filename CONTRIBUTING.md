@@ -26,7 +26,7 @@ You might be asked to GIT-rebase your PR after addressing review comments.
 ## Coding style
 
 - try to follow the existing coding style (except where it's already bad)
-- avoid auto-formating files, unless you see a related config
+- avoid auto-formatting files, unless you see a related config
 
 ## Scope
 
@@ -37,7 +37,7 @@ You might be asked to GIT-rebase your PR after addressing review comments.
 
 You are expected to:
 - review and understand the implications of the AI-generated code; do not send non-draft PR until you have checked the AI-generated code
-- remove / reduce unneccessary verbosity from code, comments and commits
+- remove / reduce unnecessary verbosity from code, comments and commits
 - try to keep it simple, we don't like fighting the complexity dragon, see https://grugbrain.dev/ for inspiration
 - disclose notable AI usage with a *generic* `AI-assisted` trailer in the commit message (do not credit specific AI services etc.)
 
