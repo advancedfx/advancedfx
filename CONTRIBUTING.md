@@ -1,6 +1,6 @@
 # Contributing
 
-HLAE is a non commercial project that we maintain in our free time.  
+HLAE is a non-commercial project that we maintain in our free time.  
 
 That puts some constraints on new contributions.
 
@@ -8,7 +8,7 @@ That puts some constraints on new contributions.
 
 - bug reports and PRs with fixes are preferred over new features
 - avoid supporting new games (this would drastically increase workload to address breakages)
-- avoid big complicated features, especially those depending on a lot of fragile reverse enginering or which require a lot of maintenance
+- avoid big complicated features, especially those depending on a lot of fragile reverse-engineering or which require a lot of maintenance
 
 ## Submitting issues / PRs
 
@@ -36,9 +36,9 @@ You might be asked to GIT-rebase your PR after addressing review comments.
 ## AI-assisted work
 
 You are expected to:
-- review and understand the implications of the AI generated code; do not send non-draft PR until you have checked the AI generated code
-- remove / reduce unneccessairy verbosity from code, comments and commits
-- try to keep it simple, we don't like fighthing the complexity dragon, see https://grugbrain.dev/ for insipiration
+- review and understand the implications of the AI-generated code; do not send non-draft PR until you have checked the AI-generated code
+- remove / reduce unneccessary verbosity from code, comments and commits
+- try to keep it simple, we don't like fighting the complexity dragon, see https://grugbrain.dev/ for inspiration
 - disclose notable AI usage with a *generic* `AI-assisted` trailer in the commit message (do not credit specific AI services etc.)
 
 Try to exclude or minimize AI usage when communicating (e.g. creating new a issue), unless that provides a useful insight. We prefer speaking to humans, not robots.
