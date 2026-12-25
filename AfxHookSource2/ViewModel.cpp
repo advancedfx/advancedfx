@@ -167,3 +167,25 @@ CON_COMMAND(mirv_viewmodel, "Set custom viewmodel")
 {
 	ViewModel_Console(args);
 };
+
+CON_COMMAND_COMPLETER(mirv_viewmodel)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "enabled", "set" }, outSuggestions);
+	} else if (argc >= 2) {
+		const char* arg1 = args->ArgV(1);
+		if (0 == _stricmp(arg1, "enabled")) {
+			SuggestCandidates(ctx, 2, { "0", "1" }, outSuggestions);
+		} else if (0 == _stricmp(arg1, "set")) {
+			if (ctx.ActiveArg >= 2 && ctx.ActiveArg <= 5) {
+				SuggestCandidates(ctx, ctx.ActiveArg, { "*" }, outSuggestions);
+			} else if (ctx.ActiveArg == 6) {
+				SuggestCandidates(ctx, 6, { "0", "1", "*" }, outSuggestions);
+			}
+		}
+	}
+}

@@ -3724,6 +3724,25 @@ public:
     void Console_Preview(advancedfx::ICommandArgs* args);
     void Console_PreviewEnd();
 
+    std::vector<std::string> ListStreamNames() const {
+        std::vector<std::string> names;
+        for (const auto& kv : m_Streams) {
+            if (!kv.first.empty()) names.push_back(kv.first);
+        }
+        return names;
+    }
+
+    bool HasStream(const char* name) const {
+        return name && name[0] && m_Streams.find(name) != m_Streams.end();
+    }
+
+    size_t GetActionFilterCount(const char* name) const {
+        if (!name || !name[0]) return 0;
+        auto it = m_Streams.find(name);
+        if (it == m_Streams.end() || !it->second.ActionFilter) return 0;
+        return it->second.ActionFilter->Size();
+    }
+
     void RecordStart(bool bPreview);
     void RecordEnd(bool bPreview);
 
@@ -6330,6 +6349,257 @@ CON_COMMAND(mirv_streams, "Access to streams system.")
     );
 }
 
+CON_COMMAND_COMPLETER(mirv_streams)
+{
+    using namespace advancedfx;
+    CompletionContext ctx = ParseCompletionContext(args, rawLine);
+    const int argc = args->ArgC();
+
+    if (ctx.ActiveArg == 1) {
+        SuggestCandidates(ctx, 1, {
+            "add", "edit", "remove", "print", "preview", "previewEnd", "picker", "record", "settings"
+        }, outSuggestions);
+        return;
+    }
+    if (argc < 2) return;
+
+    const char* cmd1 = args->ArgV(1);
+
+    if (0 == _stricmp(cmd1, "add")) {
+        SuggestCandidates(ctx, 2, {
+            "normal", "depth", "hudBlack", "hudWhite", "world",
+            "playersMatte", "weaponsMatte", "viewModelMatte", "particlesBlack", "particlesWhite"
+        }, outSuggestions);
+        return;
+    }
+
+    if (0 == _stricmp(cmd1, "remove") || 0 == _stricmp(cmd1, "preview")) {
+        SuggestCandidates(ctx, 2, g_AfxStreams.ListStreamNames(), outSuggestions);
+        return;
+    }
+
+    if (0 == _stricmp(cmd1, "edit")) {
+        if (ctx.ActiveArg == 2) {
+            SuggestCandidates(ctx, 2, g_AfxStreams.ListStreamNames(), outSuggestions);
+            return;
+        }
+        if (argc < 3) return;
+        const char* streamName = args->ArgV(2);
+        if (!g_AfxStreams.HasStream(streamName)) return;
+
+        if (ctx.ActiveArg == 3) {
+            SuggestCandidates(ctx, 3, {
+                "record", "capture", "settings", "captureType",
+                "depthCompositeSmoke", "depthVal", "depthValMax", "depthChannels", "depthMode",
+                "clear", "clearBeforeUI", "autoForceFullResSmoke",
+                "beforeCommands", "afterCommands", "actionFilter",
+                "viewModelAction", "particlesAction", "firstPersonLegsAction", "shellsAction",
+                "weaponsAction", "playersAction", "worldAction", "skyAction",
+                "smokeAction", "overlaysAction", "scopeAction"
+            }, outSuggestions);
+            return;
+        }
+        if (argc < 4) return;
+        const char* opt = args->ArgV(3);
+
+        if (0 == _stricmp(opt, "record") || 0 == _stricmp(opt, "depthCompositeSmoke") || 0 == _stricmp(opt, "autoForceFullResSmoke")) {
+            SuggestCandidates(ctx, 4, { "0", "1" }, outSuggestions);
+        } else if (0 == _stricmp(opt, "capture")) {
+            SuggestCandidates(ctx, 4, { "beforePresent", "beforeUi" }, outSuggestions);
+        } else if (0 == _stricmp(opt, "settings")) {
+            SuggestCandidates(ctx, 4, CRecordingSettings::ListNames(), outSuggestions);
+        } else if (0 == _stricmp(opt, "captureType")) {
+            SuggestCandidates(ctx, 4, { "rgb", "rgba", "depthRgb", "depth24", "depthF", "depthFZIP" }, outSuggestions);
+        } else if (0 == _stricmp(opt, "depthChannels")) {
+            SuggestCandidates(ctx, 4, { "gray", "splitRgb", "dithered" }, outSuggestions);
+        } else if (0 == _stricmp(opt, "depthMode")) {
+            SuggestCandidates(ctx, 4, { "inverse", "linear", "logE", "pyramidalLinear", "pyramidalLogE" }, outSuggestions);
+        } else if (0 == _stricmp(opt, "clear")) {
+            SuggestCandidates(ctx, 4, { "default" }, outSuggestions);
+        } else if (0 == _stricmp(opt, "clearBeforeUI")) {
+            SuggestCandidates(ctx, 4, { "none" }, outSuggestions);
+        } else if (0 == _stricmp(opt, "beforeCommands") || 0 == _stricmp(opt, "afterCommands")) {
+            SuggestCandidates(ctx, 4, { "add", "print", "clear" }, outSuggestions);
+        } else if (0 == _stricmp(opt, "actionFilter")) {
+            if (ctx.ActiveArg == 4) {
+                SuggestCandidates(ctx, 4, { "addEx", "print", "remove", "move", "clear" }, outSuggestions);
+            } else if (argc >= 5) {
+                const char* afCmd = args->ArgV(4);
+                if (0 == _stricmp(afCmd, "addEx") && ctx.ActiveArg >= 5) {
+                    bool hasAction = false;
+                    bool hasScope = false;
+                    bool hasScopePass = false;
+                    bool hasObjectFilter = false;
+                    auto hasKey = [&](const char* key) {
+                        size_t keyLen = strlen(key);
+                        for (int i = 5; i < ctx.ActiveArg && i < argc; ++i) {
+                            const char* v = args->ArgV(i);
+                            if (v && 0 == _strnicmp(v, key, keyLen)) return true;
+                        }
+                        return false;
+                    };
+                    for (int i = 5; i < ctx.ActiveArg && i < argc; ++i) {
+                        const char* v = args->ArgV(i);
+                        if (!v) continue;
+                        if (0 == _strnicmp(v, "action=", 7)) hasAction = true;
+                        else if (0 == _strnicmp(v, "scope=", 6)) {
+                            hasScope = true;
+                            if (0 == _stricmp(v + 6, "pass")) hasScopePass = true;
+                        } else if (
+                            0 == _strnicmp(v, "handle=", 7) ||
+                            0 == _strnicmp(v, "parentHandle=", 13) ||
+                            0 == _strnicmp(v, "rootHandle=", 11) ||
+                            0 == _strnicmp(v, "className=", 10) ||
+                            0 == _strnicmp(v, "modelName=", 10) ||
+                            0 == _strnicmp(v, "name=", 5)) {
+                            hasObjectFilter = true;
+                        }
+                    }
+
+                    std::vector<std::string> opts;
+                    if (!hasAction) {
+                        opts.push_back("action=draw");
+                        opts.push_back("action=noDraw");
+                        opts.push_back("action=zOnly");
+                    }
+                    if (!hasScope) {
+                        opts.push_back("scope=object");
+                        if (!hasObjectFilter) opts.push_back("scope=pass");
+                    }
+                    if (!hasScopePass) {
+                        if (!hasKey("name=")) opts.push_back("name=");
+                        if (!hasKey("modelName=")) opts.push_back("modelName=");
+                        if (!hasKey("className=")) opts.push_back("className=");
+                        if (!hasKey("handle=")) opts.push_back("handle=");
+                        if (!hasKey("parentHandle=")) opts.push_back("parentHandle=");
+                        if (!hasKey("rootHandle=")) opts.push_back("rootHandle=");
+                    }
+                    if (!hasKey("viewName=")) opts.push_back("viewName=");
+                    if (!hasKey("viewPass=")) opts.push_back("viewPass=");
+                    SuggestCandidates(ctx, ctx.ActiveArg, opts, outSuggestions);
+                } else if (0 == _stricmp(afCmd, "remove") || 0 == _stricmp(afCmd, "move")) {
+                    size_t n = g_AfxStreams.GetActionFilterCount(streamName);
+                    if (ctx.ActiveArg == 5) {
+                        std::vector<std::string> ids;
+                        for (size_t i = 0; i < n; ++i) ids.push_back(std::to_string(i));
+                        SuggestCandidates(ctx, 5, ids, outSuggestions);
+                    } else if (ctx.ActiveArg == 6 && 0 == _stricmp(afCmd, "move")) {
+                        std::vector<std::string> ids;
+                        for (size_t i = 0; i <= n; ++i) ids.push_back(std::to_string(i));
+                        SuggestCandidates(ctx, 6, ids, outSuggestions);
+                    }
+                }
+            }
+        } else if (
+            0 == _stricmp(opt, "viewModelAction") ||
+            0 == _stricmp(opt, "particlesAction") ||
+            0 == _stricmp(opt, "firstPersonLegsAction") ||
+            0 == _stricmp(opt, "shellsAction") ||
+            0 == _stricmp(opt, "weaponsAction") ||
+            0 == _stricmp(opt, "playersAction") ||
+            0 == _stricmp(opt, "worldAction") ||
+            0 == _stricmp(opt, "skyAction") ||
+            0 == _stricmp(opt, "smokeAction") ||
+            0 == _stricmp(opt, "overlaysAction") ||
+            0 == _stricmp(opt, "scopeAction")) {
+            SuggestCandidates(ctx, 4, { "draw", "noDraw", "zOnly" }, outSuggestions);
+        }
+        return;
+    }
+
+    if (0 == _stricmp(cmd1, "picker")) {
+        if (ctx.ActiveArg == 2) {
+            SuggestCandidates(ctx, 2, { "ent", "mat", "print", "stop" }, outSuggestions);
+        } else if (ctx.ActiveArg == 3 && argc >= 3) {
+            const char* cmd2 = args->ArgV(2);
+            if (0 == _stricmp(cmd2, "ent") || 0 == _stricmp(cmd2, "mat")) {
+                SuggestCandidates(ctx, 3, { "0", "1" }, outSuggestions);
+            }
+        }
+        return;
+    }
+
+    if (0 == _stricmp(cmd1, "record")) {
+        if (ctx.ActiveArg == 2) {
+            SuggestCandidates(ctx, 2, {
+                "name", "take", "start", "end", "format", "fps",
+                "screen", "startMovieWav", "startMovieWavPath", "cam", "campath"
+            }, outSuggestions);
+            return;
+        }
+        if (argc < 3) return;
+        const char* cmd2 = args->ArgV(2);
+        if (0 == _stricmp(cmd2, "format")) {
+            SuggestCandidates(ctx, 3, { "tga", "bmp" }, outSuggestions);
+        } else if (0 == _stricmp(cmd2, "fps") || 0 == _stricmp(cmd2, "startMovieWavPath")) {
+            SuggestCandidates(ctx, 3, { "default" }, outSuggestions);
+        } else if (0 == _stricmp(cmd2, "startMovieWav")) {
+            SuggestCandidates(ctx, 3, { "0", "1" }, outSuggestions);
+        } else if (0 == _stricmp(cmd2, "screen")) {
+            if (ctx.ActiveArg == 3) {
+                SuggestCandidates(ctx, 3, { "enabled", "settings", "name" }, outSuggestions);
+            } else if (ctx.ActiveArg == 4 && argc >= 4) {
+                const char* cmd3 = args->ArgV(3);
+                if (0 == _stricmp(cmd3, "enabled")) SuggestCandidates(ctx, 4, { "0", "1" }, outSuggestions);
+                else if (0 == _stricmp(cmd3, "settings")) SuggestCandidates(ctx, 4, CRecordingSettings::ListNames(), outSuggestions);
+            }
+        } else if (0 == _stricmp(cmd2, "cam") || 0 == _stricmp(cmd2, "campath")) {
+            if (ctx.ActiveArg == 3) {
+                SuggestCandidates(ctx, 3, { "enabled", "path" }, outSuggestions);
+            } else if (ctx.ActiveArg == 4 && argc >= 4) {
+                const char* cmd3 = args->ArgV(3);
+                if (0 == _stricmp(cmd3, "enabled")) SuggestCandidates(ctx, 4, { "0", "1" }, outSuggestions);
+                else if (0 == _stricmp(cmd3, "path")) SuggestCandidates(ctx, 4, { "default" }, outSuggestions);
+            }
+        }
+        return;
+    }
+
+    if (0 == _stricmp(cmd1, "settings")) {
+        if (ctx.ActiveArg == 2) {
+            SuggestCandidates(ctx, 2, { "print", "edit", "remove", "add" }, outSuggestions);
+            return;
+        }
+        if (argc < 3) return;
+        const char* cmd2 = args->ArgV(2);
+        if (0 == _stricmp(cmd2, "add")) {
+            SuggestCandidates(ctx, 3, { "ffmpeg", "ffmpegEx", "sampler", "multi", "interleave" }, outSuggestions);
+        } else if (0 == _stricmp(cmd2, "remove")) {
+            SuggestCandidates(ctx, 3, CRecordingSettings::ListNames(true), outSuggestions);
+        } else if (0 == _stricmp(cmd2, "edit")) {
+            if (ctx.ActiveArg == 3) {
+                SuggestCandidates(ctx, 3, CRecordingSettings::ListNames(false), outSuggestions);
+                return;
+            }
+            if (argc < 4) return;
+            CRecordingSettings* setting = CRecordingSettings::GetByName(args->ArgV(3));
+            if (!setting) return;
+
+            std::vector<std::string> subcmds = setting->EditSubcommands();
+            if (ctx.ActiveArg == 4) {
+                SuggestCandidates(ctx, 4, subcmds, outSuggestions);
+                return;
+            }
+            if (ctx.ActiveArg == 5 && argc >= 5) {
+                const char* opt = args->ArgV(4);
+                bool validOpt = false;
+                for (const auto& sc : subcmds) {
+                    if (0 == _stricmp(sc.c_str(), opt)) { validOpt = true; break; }
+                }
+                if (!validOpt) return;
+
+                if (0 == _stricmp(opt, "settings") || 0 == _stricmp(opt, "add") || 0 == _stricmp(opt, "remove")) {
+                    SuggestCandidates(ctx, 5, CRecordingSettings::ListNames(false), outSuggestions);
+                } else if (0 == _stricmp(opt, "method")) {
+                    SuggestCandidates(ctx, 5, { "rectangle", "trapezoid" }, outSuggestions);
+                } else if (0 == _stricmp(opt, "path")) {
+                    SuggestCandidates(ctx, 5, { "default" }, outSuggestions);
+                }
+            }
+        }
+    }
+}
+
 CON_COMMAND(mirv_reshade, "Control ReShade_advancedfx ReShade addon.")
 {
     if (!g_ReShadeAdvancedfx.IsConnected()) {
@@ -6420,6 +6690,19 @@ CON_COMMAND(mirv_reshade, "Control ReShade_advancedfx ReShade addon.")
         "%s forceFullResSmoke [...].\n"
         , cmd0
     );
+}
+
+CON_COMMAND_COMPLETER(mirv_reshade)
+{
+    advancedfx::CompletionContext ctx = advancedfx::ParseCompletionContext(args, rawLine);
+    if (ctx.ActiveArg == 1) {
+        advancedfx::SuggestCandidates(ctx, 1, { "enabled", "depthCompositeSmoke", "forceFullResSmoke" }, outSuggestions);
+    } else if (ctx.ActiveArg == 2 && args->ArgC() >= 2) {
+        const char* cmd1 = args->ArgV(1);
+        if (0 == _stricmp(cmd1, "enabled") || 0 == _stricmp(cmd1, "depthCompositeSmoke") || 0 == _stricmp(cmd1, "forceFullResSmoke")) {
+            advancedfx::SuggestCandidates(ctx, 2, { "0", "1" }, outSuggestions);
+        }
+    }
 }
 
 /*CON_COMMAND(__mirv_test_object_desc, "")

@@ -348,3 +348,9 @@ CON_COMMAND(mirv_pov, "Forces a POV on a CSTV demo.") {
 		advancedfx::Message("Current value: -1\n");
 	}
 }
+
+CON_COMMAND_COMPLETER(mirv_pov)
+{
+	advancedfx::CompletionContext ctx = advancedfx::ParseCompletionContext(args, rawLine);
+	advancedfx::SuggestCandidates(ctx, 1, { "-1" }, outSuggestions);
+}

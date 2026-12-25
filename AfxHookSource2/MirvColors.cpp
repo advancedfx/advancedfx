@@ -653,3 +653,33 @@ CON_COMMAND(mirv_colors, "Control some ingame colors.")
 {
 	mirvColors_Console(args);
 };
+
+CON_COMMAND_COMPLETER(mirv_colors)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "glow", "trails", "smokes", "teamid" }, outSuggestions);
+		return;
+	}
+	if (argc < 2) return;
+	const char* arg1 = args->ArgV(1);
+
+	if (0 == _stricmp(arg1, "glow") || 0 == _stricmp(arg1, "trails") || 0 == _stricmp(arg1, "smokes") || 0 == _stricmp(arg1, "teamid")) {
+		if (ctx.ActiveArg == 2) {
+			std::vector<std::string> opts = { "t", "ct" };
+			if (0 == _stricmp(arg1, "trails")) opts.push_back("width");
+			SuggestCandidates(ctx, 2, opts, outSuggestions);
+		} else if (ctx.ActiveArg == 3 && argc >= 3) {
+			const char* arg2 = args->ArgV(2);
+			if (0 == _stricmp(arg2, "t") || 0 == _stricmp(arg2, "ct")) {
+				std::vector<std::string> colors = { "default" };
+				size_t count = afxBasicColors.size() < 8 ? afxBasicColors.size() : 8;
+				for (size_t i = 0; i < count; ++i) colors.push_back(afxBasicColors[i].name);
+				SuggestCandidates(ctx, 3, colors, outSuggestions);
+			}
+		}
+	}
+}

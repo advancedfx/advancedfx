@@ -73,6 +73,8 @@ public:
 			return nullptr;
 	}
 
+	static std::vector<std::string> ListNames(bool removableOnly = false);
+
 	static void Console(ICommandArgs * args);
 
 	CRecordingSettings(const char * name, bool bProtected)
@@ -92,6 +94,8 @@ public:
 	}
 
 	virtual void Console_Edit(ICommandArgs * args) = 0;
+
+	virtual std::vector<std::string> EditSubcommands() const { return {}; }
 
 	virtual class advancedfx::COutVideoStreamCreator* CreateOutVideoStreamCreator(const IRecordStreamSettings & streams, const IRecordStreamSettings& stream, float fps) = 0;
 
@@ -200,6 +204,7 @@ public:
 	}
 
 	virtual void Console_Edit(ICommandArgs * args) override;
+	virtual std::vector<std::string> EditSubcommands() const override { return { "settings" }; }
 
 	virtual class advancedfx::COutVideoStreamCreator* CreateOutVideoStreamCreator(const IRecordStreamSettings & streams, const IRecordStreamSettings& stream, float fps) override
 	{
@@ -247,6 +252,7 @@ public:
 	}
 
 	virtual void Console_Edit(ICommandArgs * args) override;
+	virtual std::vector<std::string> EditSubcommands() const override { return { "add", "remove", "print", "path" }; }
 
 	virtual class advancedfx::COutVideoStreamCreator* CreateOutVideoStreamCreator(const IRecordStreamSettings & streams, const IRecordStreamSettings& stream, float fps) override;
 
@@ -359,6 +365,7 @@ public:
 	}
 
 	virtual void Console_Edit(ICommandArgs * args) override;
+	virtual std::vector<std::string> EditSubcommands() const override { return { "path" }; }
 
 	virtual class advancedfx::COutVideoStreamCreator* CreateOutVideoStreamCreator(const IRecordStreamSettings & streams, const IRecordStreamSettings& stream, float fps) override;
 
@@ -382,6 +389,7 @@ public:
 	}
 
 	virtual void Console_Edit(ICommandArgs * args) override;
+	virtual std::vector<std::string> EditSubcommands() const override { return { "options", "options+", "path" }; }
 
 	virtual class advancedfx::COutVideoStreamCreator* CreateOutVideoStreamCreator(const IRecordStreamSettings & streams, const IRecordStreamSettings& stream, float fps) override;
 
@@ -404,6 +412,7 @@ public:
 	}
 
 	virtual void Console_Edit(ICommandArgs * args) override;
+	virtual std::vector<std::string> EditSubcommands() const override { return { "options", "options+", "path" }; }
 
 	virtual class advancedfx::COutVideoStreamCreator* CreateOutVideoStreamCreator(const IRecordStreamSettings & streams, const IRecordStreamSettings& stream, float fps) override;
 
@@ -429,6 +438,7 @@ public:
 	}
 
 	virtual void Console_Edit(ICommandArgs * args) override;
+	virtual std::vector<std::string> EditSubcommands() const override { return { "settings", "fps", "method", "exposure", "strength" }; }
 
 	virtual class advancedfx::COutVideoStreamCreator* CreateOutVideoStreamCreator(const IRecordStreamSettings & streams, const IRecordStreamSettings& stream, float fps) override;
 
@@ -498,6 +508,7 @@ public:
 	}
 
 	virtual void Console_Edit(ICommandArgs * args) override;
+	virtual std::vector<std::string> EditSubcommands() const override { return { "settings" }; }
 
 	virtual class advancedfx::COutVideoStreamCreator* CreateOutVideoStreamCreator(const IRecordStreamSettings & streams, const IRecordStreamSettings& stream, float fps) override
 	{

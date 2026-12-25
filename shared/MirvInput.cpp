@@ -2159,3 +2159,8 @@ void MirvInput::ConCommand(advancedfx::ICommandArgs * args)
 		, arg0, arg0
 	);
 }
+
+std::vector<std::string> MirvInput::MemListNames() const
+{
+	return m_Mem.ListNames();
+}

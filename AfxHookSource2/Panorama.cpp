@@ -1044,3 +1044,47 @@ CON_COMMAND(mirv_panorama, "")
 		, arg0
 	);
 }
+
+CON_COMMAND_COMPLETER(mirv_panorama)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "panelStyle", "help" }, outSuggestions);
+		return;
+	}
+	if (argc < 2) return;
+	const char* arg1 = args->ArgV(1);
+
+	auto suggestFilterKeys = [&](int startArg, bool includeReset) {
+		auto hasPrefix = [&](const char* key) {
+			size_t len = strlen(key);
+			for (int i = startArg; i < ctx.ActiveArg && i < argc; ++i) {
+				const char* v = args->ArgV(i);
+				if (v && 0 == _strnicmp(v, key, len)) return true;
+			}
+			return false;
+		};
+		std::vector<std::string> opts;
+		for (const char* k : { "scope=", "panelId=", "panelClassName=", "panelCssClass=", "parentId=", "parentClassName=", "parentCssClass=" }) {
+			if (!hasPrefix(k)) opts.push_back(k);
+		}
+		if (includeReset) {
+			opts.push_back("reset");
+			opts.push_back("reset=");
+		}
+		SuggestCandidates(ctx, ctx.ActiveArg, opts, outSuggestions);
+	};
+
+	if (0 == _stricmp(arg1, "panelStyle") && ctx.ActiveArg >= 2) {
+		suggestFilterKeys(2, true);
+	} else if (0 == _stricmp(arg1, "help")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "styles", "scopes", "children" }, outSuggestions);
+		} else if (ctx.ActiveArg >= 3 && argc >= 3 && 0 == _stricmp(args->ArgV(2), "children")) {
+			suggestFilterKeys(3, false);
+		}
+	}
+}

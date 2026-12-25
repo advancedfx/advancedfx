@@ -377,3 +377,32 @@ CON_COMMAND(mirv_fix, "Various fixes")
 		, arg0
 	);
 }
+
+CON_COMMAND_COMPLETER(mirv_fix)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "time", "demoClock", "forceClInterpRatio", "voiceUi" }, outSuggestions);
+		return;
+	}
+	if (argc < 2) return;
+	const char* arg1 = args->ArgV(1);
+
+	if (0 == _stricmp(arg1, "demoClock") || 0 == _stricmp(arg1, "forceClInterpRatio") || 0 == _stricmp(arg1, "voiceUi")) {
+		SuggestCandidates(ctx, 2, { "0", "1" }, outSuggestions);
+	} else if (0 == _stricmp(arg1, "time")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "enabled", "factor", "framerate", "mode" }, outSuggestions);
+		} else if (ctx.ActiveArg == 3 && argc >= 3) {
+			const char* arg2 = args->ArgV(2);
+			if (0 == _stricmp(arg2, "enabled")) {
+				SuggestCandidates(ctx, 3, { "0", "1" }, outSuggestions);
+			} else if (0 == _stricmp(arg2, "mode")) {
+				SuggestCandidates(ctx, 3, { "auto", "user" }, outSuggestions);
+			}
+		}
+	}
+}
