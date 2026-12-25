@@ -1398,7 +1398,7 @@ typedef void (* CS2_Client_FrameStageNotify_t)(void* This, SOURCESDK::CS2::Clien
 
 CS2_Client_FrameStageNotify_t old_CS2_Client_FrameStageNotify;
 
-bool g_bForceClInterpRatio = true;
+bool g_bForceClInterpRatio = false;
 
 void  new_CS2_Client_FrameStageNotify(void* This, SOURCESDK::CS2::ClientFrameStage_t curStage) {
 	

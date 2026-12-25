@@ -340,7 +340,7 @@ CON_COMMAND(mirv_fix, "Various fixes")
 				return;
 			}
 			advancedfx::Message(
-				"%s forceClInterpRatio 0|1 - Enable (1) or disable (0) fix (default: 1).\n"
+				"%s forceClInterpRatio 0|1 - Enable (1) or disable (0) fix (default: 0).\n"
 				"Current value: %d\n"
 				, arg0, (g_bForceClInterpRatio?1:0)
 			);
