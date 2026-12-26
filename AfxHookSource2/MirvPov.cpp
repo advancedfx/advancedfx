@@ -110,8 +110,16 @@ void* __fastcall new_GetRenderEyeAngles(void* This, float* outAngles) {
 typedef void(__fastcall* DemoController_InitForDemo_t)(void* This, void* pDemoInfo);
 DemoController_InitForDemo_t g_Orig_DemoController_InitForDemo = nullptr;
 
+static void *& DemoObserverServices(void * controller) {
+	auto offset = AFXADDR_GET(cs2_client_CCSDemoController_m_pObserverServices_offset);
+	return *reinterpret_cast<void **>(static_cast<unsigned char *>(controller) + offset);
+}
+
 void __fastcall new_DemoController_InitForDemo(void* This, void* pDemoInfo) {
 	if (g_MirvPov.active) {
+		// Init may be deferred until a player spawns. The previous demo's
+		// observer service is already invalid, including for Panorama queries.
+		DemoObserverServices(This) = nullptr;
 		auto pPawn = GetLocalPlayerPawn();
 		if (!pPawn) {
 			g_pDemoController = This;
@@ -124,6 +132,8 @@ void __fastcall new_DemoController_InitForDemo(void* This, void* pDemoInfo) {
 		*pVtableSlot = (void*)AFXADDR_GET(cs2_client_C_CSObserverPawn_vtable);
 		g_Orig_DemoController_InitForDemo(This, pDemoInfo);
 		*pVtableSlot = origVtable;
+		// A player pawn only impersonates an observer during initialization.
+		DemoObserverServices(This) = nullptr;
 		return;
 	}
 
@@ -134,9 +144,7 @@ typedef void(__fastcall* DemoController_Update_t)(void* This);
 DemoController_Update_t g_Orig_DemoController_Update = nullptr;
 
 void __fastcall new_DemoController_Update(void* This) {
-	if (g_MirvPov.active && 
-		nullptr == *(void**)((u_char*)This + AFXADDR_GET(cs2_client_CCSDemoController_m_pObserverServices_offset))) 
-	{
+	if (g_MirvPov.active && !DemoObserverServices(This)) {
 		auto pPawn = GetLocalPlayerPawn();
 		auto pObservedTargetHandle = (uint32_t*)((u_char*)This + AFXADDR_GET(cs2_client_CCSDemoController_m_hObservedTarget_offset));
 		*pObservedTargetHandle = pPawn ? (uint32_t)pPawn->GetHandle().ToInt() : SOURCESDK_CS2_INVALID_EHANDLE_INDEX;
@@ -257,6 +265,8 @@ void MirvPov_InitClient() {
 		|| 0 == AFXADDR_GET(cs2_client_CCSDemoController_InitForDemo)
 		|| 0 == AFXADDR_GET(cs2_client_C_CSObserverPawn_vtable)
 		|| 0 == AFXADDR_GET(cs2_client_CCSDemoController_Update)
+		|| AFXADDR_INVALID == AFXADDR_GET(cs2_client_CCSDemoController_m_pObserverServices_offset)
+		|| AFXADDR_INVALID == AFXADDR_GET(cs2_client_CCSDemoController_m_hObservedTarget_offset)
 		|| 0 == AFXADDR_GET(cs2_client_GetObserverCrosshair)
 		|| 0 == AFXADDR_GET(cs2_client_CCSGO_Scoreboard_Show)) 
 	{
