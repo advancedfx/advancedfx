@@ -47,6 +47,10 @@ public:
 
 	void Console_Command(advancedfx::ICommandArgs* args);
 
+	size_t GetCommandCount() const {
+		return m_TickMap.size() + m_TimeMap.size();
+	}
+
 private:
 	class CDoubleInterp
 	{

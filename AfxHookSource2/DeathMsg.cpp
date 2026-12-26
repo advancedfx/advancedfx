@@ -1218,3 +1218,86 @@ CON_COMMAND(mirv_deathmsg, "controls death notification options")
 	mirvDeathMsg_Console(args);
 };
 
+CON_COMMAND_COMPLETER(mirv_deathmsg)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, {
+			"clear", "filter", "lifetime", "lifetimeMod", "localPlayer", "debug", "colors", "help"
+		}, outSuggestions);
+		return;
+	}
+	if (argc < 2) return;
+	const char* arg1 = args->ArgV(1);
+
+	if (0 == _stricmp(arg1, "filter")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "add", "edit", "move", "remove", "clear", "print" }, outSuggestions);
+			return;
+		}
+		if (argc < 3) return;
+		const char* arg2 = args->ArgV(2);
+		size_t filterCount = g_MirvDeathMsgGlobals.Filter.size();
+
+		if (0 == _stricmp(arg2, "add") && ctx.ActiveArg >= 3) {
+			SuggestCandidates(ctx, ctx.ActiveArg, {
+				"attackerMatch=", "attackerName=", "attackerId=", "attackerIsLocal=0", "attackerIsLocal=1",
+				"assisterMatch=", "assisterName=", "assisterId=",
+				"victimMatch=", "victimName=", "victimId=", "victimIsLocal=0", "victimIsLocal=1",
+				"assistedflash=", "weapon=", "headshot=", "penetrated=", "dominated=", "revenge=",
+				"wipe=", "noscope=", "thrusmoke=", "attackerblind=", "attackerinair=",
+				"lifetime=", "lifetimeMod=", "block=0", "block=1", "lastRule=0", "lastRule=1"
+			}, outSuggestions);
+		} else if (0 == _stricmp(arg2, "remove") || 0 == _stricmp(arg2, "move") || 0 == _stricmp(arg2, "edit")) {
+			if (ctx.ActiveArg == 3) {
+				std::vector<std::string> ids;
+				for (size_t i = 0; i < filterCount; ++i) ids.push_back(std::to_string(i));
+				SuggestCandidates(ctx, 3, ids, outSuggestions);
+			} else if (0 == _stricmp(arg2, "move") && ctx.ActiveArg == 4) {
+				std::vector<std::string> ids;
+				for (size_t i = 0; i <= filterCount; ++i) ids.push_back(std::to_string(i));
+				SuggestCandidates(ctx, 4, ids, outSuggestions);
+			} else if (0 == _stricmp(arg2, "edit")) {
+				if (ctx.ActiveArg == 4) {
+					SuggestCandidates(ctx, 4, {
+						"attackerMatch", "attackerName", "attackerId", "attackerIsLocal",
+						"assisterMatch", "assisterName", "assisterId",
+						"victimMatch", "victimName", "victimId", "victimIsLocal",
+						"assistedflash", "weapon", "headshot", "penetrated", "dominated", "revenge",
+						"wipe", "noscope", "thrusmoke", "attackerblind", "attackerinair",
+						"lifetime", "lifetimeMod", "block", "lastRule"
+					}, outSuggestions);
+				} else if (ctx.ActiveArg == 5 && argc >= 5) {
+					const char* field = args->ArgV(4);
+					if (0 == _stricmp(field, "lastRule")) {
+						SuggestCandidates(ctx, 5, { "0", "1" }, outSuggestions);
+					} else if (0 == _stricmp(field, "block") || 0 == _stricmp(field, "attackerIsLocal") || 0 == _stricmp(field, "victimIsLocal")) {
+						SuggestCandidates(ctx, 5, { "0", "1", "default" }, outSuggestions);
+					} else {
+						SuggestCandidates(ctx, 5, { "default" }, outSuggestions);
+					}
+				}
+			}
+		}
+	} else if (0 == _stricmp(arg1, "lifetime") || 0 == _stricmp(arg1, "lifetimeMod")) {
+		SuggestCandidates(ctx, 2, { "default" }, outSuggestions);
+	} else if (0 == _stricmp(arg1, "localPlayer")) {
+		SuggestCandidates(ctx, 2, { "default", "trace", "xTrace" }, outSuggestions);
+	} else if (0 == _stricmp(arg1, "debug")) {
+		SuggestCandidates(ctx, 2, { "0", "1" }, outSuggestions);
+	} else if (0 == _stricmp(arg1, "colors")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "ct", "t", "border", "background", "backgroundLocal" }, outSuggestions);
+		} else if (ctx.ActiveArg == 3) {
+			std::vector<std::string> colors = { "default" };
+			for (const auto& c : afxBasicColors) colors.push_back(c.name);
+			SuggestCandidates(ctx, 3, colors, outSuggestions);
+		}
+	} else if (0 == _stricmp(arg1, "help")) {
+		SuggestCandidates(ctx, 2, { "id", "players" }, outSuggestions);
+	}
+}
+

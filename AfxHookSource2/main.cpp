@@ -376,6 +376,87 @@ CON_COMMAND(mirv_input, "Input mode configuration.")
 	g_MirvInputEx.m_MirvInput->ConCommand(args);
 }
 
+CON_COMMAND_COMPLETER(mirv_input)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "camera", "cfg", "end", "position", "angles", "fov", "mem" }, outSuggestions);
+		return;
+	}
+	if (argc < 2) return;
+	const char* cmd1 = args->ArgV(1);
+
+	if (0 == _stricmp(cmd1, "cfg")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, {
+				"mouseMoveSupport", "offsetMode", "msens", "ksens",
+				"kForwardSpeed", "kBackwardSpeed", "kLeftSpeed", "kRightSpeed", "kUpSpeed", "kDownSpeed",
+				"kPitchPositiveSpeed", "kPitchNegativeSpeed", "kYawPositiveSpeed", "kYawNegativeSpeed",
+				"kRollPositiveSpeed", "kRollNegativeSpeed", "kFovPositiveSpeed", "kFovNegativeSpeed",
+				"mYawSpeed", "mPitchSpeed", "mFovPositiveSpeed", "mFovNegativeSpeed",
+				"mForwardSpeed", "mBackSpeed", "mLeftSpeed", "mRightSpeed", "mUpSpeed", "mDownSpeed",
+				"smooth", "rotLocalSpace", "stepFactor"
+			}, outSuggestions);
+			return;
+		}
+		if (argc < 3) return;
+		const char* cmd2 = args->ArgV(2);
+		if (0 == _stricmp(cmd2, "mouseMoveSupport") || 0 == _stricmp(cmd2, "rotLocalSpace")) {
+			SuggestCandidates(ctx, 3, { "0", "1" }, outSuggestions);
+		} else if (0 == _stricmp(cmd2, "offsetMode")) {
+			SuggestCandidates(ctx, 3, { "last", "ownLast", "game", "current" }, outSuggestions);
+		} else if (0 == _stricmp(cmd2, "smooth")) {
+			if (ctx.ActiveArg == 3) {
+				SuggestCandidates(ctx, 3, {
+					"enabled", "halfTime", "halfTimeVec", "halfTimeAng", "halfTimeFov", "rotShortestPath"
+				}, outSuggestions);
+			} else if (ctx.ActiveArg == 4 && argc >= 4) {
+				const char* cmd3 = args->ArgV(3);
+				if (0 == _stricmp(cmd3, "enabled") || 0 == _stricmp(cmd3, "rotShortestPath")) {
+					SuggestCandidates(ctx, 4, { "0", "1" }, outSuggestions);
+				}
+			}
+		}
+		return;
+	}
+
+	if (0 == _stricmp(cmd1, "fov")) {
+		SuggestCandidates(ctx, 2, { "real" }, outSuggestions);
+		return;
+	}
+
+	if (0 == _stricmp(cmd1, "mem")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "store", "use", "remove", "print", "clear", "save", "load" }, outSuggestions);
+			return;
+		}
+		if (argc < 3) return;
+		const char* cmd2 = args->ArgV(2);
+		if (0 == _stricmp(cmd2, "use") || 0 == _stricmp(cmd2, "remove")) {
+			if (ctx.ActiveArg == 3 && g_MirvInputEx.m_MirvInput) {
+				SuggestCandidates(ctx, 3, g_MirvInputEx.m_MirvInput->MemListNames(), outSuggestions);
+			} else if (0 == _stricmp(cmd2, "use") && ctx.ActiveArg >= 4) {
+				bool hasOrigin = false, hasAngles = false, hasFov = false;
+				for (int i = 4; i < ctx.ActiveArg && i < argc; ++i) {
+					const char* v = args->ArgV(i);
+					if (!v) continue;
+					if (0 == _stricmp(v, "origin")) hasOrigin = true;
+					else if (0 == _stricmp(v, "angles")) hasAngles = true;
+					else if (0 == _stricmp(v, "fov")) hasFov = true;
+				}
+				std::vector<std::string> opts;
+				if (!hasOrigin) opts.push_back("origin");
+				if (!hasAngles) opts.push_back("angles");
+				if (!hasFov) opts.push_back("fov");
+				SuggestCandidates(ctx, ctx.ActiveArg, opts, outSuggestions);
+			}
+		}
+	}
+}
+
 WNDPROC g_NextWindProc;
 static bool g_afxWindowProcSet = false;
 
@@ -618,12 +699,142 @@ CON_COMMAND(mirv_campath, "camera paths")
 	MirvCampath_ConCommand(args, advancedfx::Message, advancedfx::Warning, &g_CamPath, &g_MirvCampath_Time, &g_MirvCampath_Camera, &g_MirvCampath_Drawer);
 }
 
+CON_COMMAND_COMPLETER(mirv_campath)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, {
+			"add", "enabled", "draw", "clear", "print", "remove", "load", "save", "edit", "select", "offset", "hold"
+		}, outSuggestions);
+		return;
+	}
+	if (argc < 2) return;
+	const char* cmd1 = args->ArgV(1);
+
+	if (0 == _stricmp(cmd1, "enabled") || 0 == _stricmp(cmd1, "enable") || 0 == _stricmp(cmd1, "hold")) {
+		SuggestCandidates(ctx, 2, { "0", "1" }, outSuggestions);
+		return;
+	}
+
+	if (0 == _stricmp(cmd1, "draw")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "enabled", "keyAxis", "keyCam", "keyIndex" }, outSuggestions);
+		} else if (ctx.ActiveArg == 3 && argc >= 3) {
+			const char* cmd2 = args->ArgV(2);
+			if (0 == _stricmp(cmd2, "enabled") || 0 == _stricmp(cmd2, "keyAxis") || 0 == _stricmp(cmd2, "keyCam")) {
+				SuggestCandidates(ctx, 3, { "0", "1" }, outSuggestions);
+			}
+		}
+		return;
+	}
+
+	if (0 == _stricmp(cmd1, "remove")) {
+		if (ctx.ActiveArg == 2) {
+			std::vector<std::string> ids;
+			size_t n = g_CamPath.GetSize();
+			for (size_t i = 0; i < n; ++i) ids.push_back(std::to_string(i));
+			SuggestCandidates(ctx, 2, ids, outSuggestions);
+		}
+		return;
+	}
+
+	if (0 == _stricmp(cmd1, "edit")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, {
+				"start", "duration", "position", "angles", "fov", "rotate", "anchor", "interp"
+			}, outSuggestions);
+			return;
+		}
+		if (argc < 3) return;
+		const char* cmd2 = args->ArgV(2);
+
+		if (0 == _stricmp(cmd2, "start")) {
+			SuggestCandidates(ctx, 3, { "abs", "delta+", "delta-" }, outSuggestions);
+		} else if (0 == _stricmp(cmd2, "position") || 0 == _stricmp(cmd2, "angles") || 0 == _stricmp(cmd2, "fov")) {
+			SuggestCandidates(ctx, 3, { "current" }, outSuggestions);
+		} else if (0 == _stricmp(cmd2, "anchor")) {
+			if (ctx.ActiveArg == 3) {
+				std::vector<std::string> anchors;
+				size_t n = g_CamPath.GetSize();
+				for (size_t i = 0; i < n; ++i) anchors.push_back("#" + std::to_string(i));
+				SuggestCandidates(ctx, 3, anchors, outSuggestions);
+			} else if (ctx.ActiveArg == 4 && argc >= 4 && args->ArgV(3)[0] == '#') {
+				SuggestCandidates(ctx, 4, { "current" }, outSuggestions);
+			}
+		} else if (0 == _stricmp(cmd2, "interp")) {
+			if (ctx.ActiveArg == 3) {
+				SuggestCandidates(ctx, 3, { "position", "rotation", "fov" }, outSuggestions);
+			} else if (ctx.ActiveArg == 4 && argc >= 4) {
+				const char* cmd3 = args->ArgV(3);
+				if (0 == _stricmp(cmd3, "position") || 0 == _stricmp(cmd3, "fov")) {
+					SuggestCandidates(ctx, 4, { "default", "linear", "cubic" }, outSuggestions);
+				} else if (0 == _stricmp(cmd3, "rotation")) {
+					SuggestCandidates(ctx, 4, { "default", "sLinear", "sCubic" }, outSuggestions);
+				}
+			}
+		}
+		return;
+	}
+
+	if (0 == _stricmp(cmd1, "select")) {
+		size_t n = g_CamPath.GetSize();
+		auto appendKeyIds = [&](std::vector<std::string>& out) {
+			for (size_t i = 0; i < n; ++i) out.push_back("#" + std::to_string(i));
+		};
+		if (ctx.ActiveArg == 2) {
+			std::vector<std::string> opts = { "all", "none", "invert", "add", "current" };
+			appendKeyIds(opts);
+			SuggestCandidates(ctx, 2, opts, outSuggestions);
+		} else if (argc >= 3) {
+			const char* cmd2 = args->ArgV(2);
+			if (0 == _stricmp(cmd2, "add")) {
+				if (ctx.ActiveArg == 3 || ctx.ActiveArg == 4) {
+					std::vector<std::string> opts = { "current" };
+					appendKeyIds(opts);
+					SuggestCandidates(ctx, ctx.ActiveArg, opts, outSuggestions);
+				}
+			} else if (ctx.ActiveArg == 3 && 0 != _stricmp(cmd2, "all") && 0 != _stricmp(cmd2, "none") && 0 != _stricmp(cmd2, "invert")) {
+				std::vector<std::string> opts = { "current" };
+				appendKeyIds(opts);
+				SuggestCandidates(ctx, 3, opts, outSuggestions);
+			}
+		}
+		return;
+	}
+
+	if (0 == _stricmp(cmd1, "offset")) {
+		if (ctx.ActiveArg == 2) {
+			std::vector<std::string> opts = { "none", "current" };
+			size_t n = g_CamPath.GetSize();
+			for (size_t i = 0; i < n; ++i) opts.push_back("current#" + std::to_string(i));
+			SuggestCandidates(ctx, 2, opts, outSuggestions);
+		}
+	}
+}
+
 double MirvCamIO_GetTimeFn(void) {
 	return g_MirvTime.curtime_get();
 }
 
 CON_COMMAND(mirv_camio, "New camera motion data import / export.") {
 	g_S2CamIO.Console_CamIO(args);
+}
+
+CON_COMMAND_COMPLETER(mirv_camio)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "export", "import" }, outSuggestions);
+	} else if (ctx.ActiveArg == 2 && args->ArgC() >= 2) {
+		const char* cmd1 = args->ArgV(1);
+		if (0 == _stricmp(cmd1, "export") || 0 == _stricmp(cmd1, "import")) {
+			SuggestCandidates(ctx, 2, { "start", "end" }, outSuggestions);
+		}
+	}
 }
 
 
@@ -1362,6 +1573,75 @@ CON_COMMAND(mirv_cmd, "Command system (for scheduling commands).")
 	g_CommandSystem.Console_Command(args);
 }
 
+CON_COMMAND_COMPLETER(mirv_cmd)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, {
+			"enabled", "addTick", "add", "addAtTick", "addAtTime", "addCurves",
+			"edit", "clear", "print", "remove", "load", "save"
+		}, outSuggestions);
+		return;
+	}
+	if (argc < 2) return;
+	const char* cmd1 = args->ArgV(1);
+
+	if (0 == _stricmp(cmd1, "enabled")) {
+		SuggestCandidates(ctx, 2, { "0", "1" }, outSuggestions);
+	} else if (0 == _stricmp(cmd1, "addCurves")) {
+		SuggestCandidates(ctx, 2, { "tick", "time" }, outSuggestions);
+	} else if (0 == _stricmp(cmd1, "remove")) {
+		if (ctx.ActiveArg == 2) {
+			std::vector<std::string> ids;
+			size_t n = g_CommandSystem.GetCommandCount();
+			for (size_t i = 0; i < n; ++i) ids.push_back(std::to_string(i));
+			SuggestCandidates(ctx, 2, ids, outSuggestions);
+		}
+	} else if (0 == _stricmp(cmd1, "edit")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "start", "startTime", "startTick", "cmd" }, outSuggestions);
+			return;
+		}
+		if (argc < 3 || 0 != _stricmp(args->ArgV(2), "cmd")) return;
+
+		if (ctx.ActiveArg == 3) {
+			std::vector<std::string> ids;
+			size_t n = g_CommandSystem.GetCommandCount();
+			for (size_t i = 0; i < n; ++i) ids.push_back(std::to_string(i));
+			SuggestCandidates(ctx, 3, ids, outSuggestions);
+		} else if (ctx.ActiveArg == 4) {
+			SuggestCandidates(ctx, 4, { "start", "end", "epsilon", "cmd", "formated", "curves" }, outSuggestions);
+		} else if (argc >= 5) {
+			const char* cmd4 = args->ArgV(4);
+			if (0 == _stricmp(cmd4, "start") || 0 == _stricmp(cmd4, "end")) {
+				SuggestCandidates(ctx, 5, { "noAuto" }, outSuggestions);
+			} else if (0 == _stricmp(cmd4, "epsilon") || 0 == _stricmp(cmd4, "formated")) {
+				SuggestCandidates(ctx, 5, { "0", "1" }, outSuggestions);
+			} else if (0 == _stricmp(cmd4, "curves")) {
+				if (ctx.ActiveArg == 5) {
+					SuggestCandidates(ctx, 5, { "add", "edit", "remove", "interp", "clear", "print" }, outSuggestions);
+				} else if (argc >= 6) {
+					const char* cmd5 = args->ArgV(5);
+					if (0 == _stricmp(cmd5, "add") && ctx.ActiveArg == 6) {
+						SuggestCandidates(ctx, 6, { "-1", "0" }, outSuggestions);
+					} else if (0 == _stricmp(cmd5, "edit")) {
+						if (ctx.ActiveArg == 7) {
+							SuggestCandidates(ctx, 7, { "add", "edit", "remove", "clear", "print" }, outSuggestions);
+						} else if (ctx.ActiveArg == 8 && argc >= 8 && 0 == _stricmp(args->ArgV(7), "add")) {
+							SuggestCandidates(ctx, 8, { "abs" }, outSuggestions);
+						}
+					} else if (0 == _stricmp(cmd5, "interp") && ctx.ActiveArg == 7) {
+						SuggestCandidates(ctx, 7, { "linear", "cubic" }, outSuggestions);
+					}
+				}
+			}
+		}
+	}
+}
+
 class CMirvSkip_GotoDemoTick : public IMirvSkip_GotoDemoTick {
 	virtual void GotoDemoTick(int tick) {
         std::ostringstream oss;
@@ -1373,6 +1653,22 @@ class CMirvSkip_GotoDemoTick : public IMirvSkip_GotoDemoTick {
 CON_COMMAND(mirv_skip, "for skipping through demos (uses demo_gototick)")
 {
     MirvSkip_ConsoleCommand(args, &g_MirvCampath_Time, &g_MirvSkip_GotoDemoTick);
+}
+
+CON_COMMAND_COMPLETER(mirv_skip)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "tick", "time" }, outSuggestions);
+	} else if (ctx.ActiveArg == 2 && args->ArgC() >= 2) {
+		const char* cmd1 = args->ArgV(1);
+		if (0 == _stricmp(cmd1, "tick")) {
+			SuggestCandidates(ctx, 2, { "to" }, outSuggestions);
+		} else if (0 == _stricmp(cmd1, "time")) {
+			SuggestCandidates(ctx, 2, { "to", "toGame" }, outSuggestions);
+		}
+	}
 }
 
 void OpenConsoleIfNotVisible() {

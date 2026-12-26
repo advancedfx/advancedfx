@@ -79,6 +79,16 @@ CON_COMMAND(mirv_endofmatch, "Disables end of match scene.")
 	mirvEndOfMatch_Console(args);
 }
 
+CON_COMMAND_COMPLETER(mirv_endofmatch)
+{
+	advancedfx::CompletionContext ctx = advancedfx::ParseCompletionContext(args, rawLine);
+	if (ctx.ActiveArg == 1) {
+		advancedfx::SuggestCandidates(ctx, 1, { "0", "1", "pause" }, outSuggestions);
+	} else if (ctx.ActiveArg == 2 && args->ArgC() >= 2 && 0 == _stricmp(args->ArgV(1), "pause")) {
+		advancedfx::SuggestCandidates(ctx, 2, { "0", "1" }, outSuggestions);
+	}
+}
+
 typedef void (__fastcall *g_Original_OnFlashMaxAlphaChanged_t)(u_char* param_1, u_char* param_2, float* param_3);
 g_Original_OnFlashMaxAlphaChanged_t g_Original_OnFlashMaxAlphaChanged = nullptr;
 
@@ -115,6 +125,12 @@ void mirvNoFlash_Console(advancedfx::ICommandArgs* args) {
 CON_COMMAND(mirv_noflash, "Disables flash overlay.")
 {
 	mirvNoFlash_Console(args);
+}
+
+CON_COMMAND_COMPLETER(mirv_noflash)
+{
+	advancedfx::CompletionContext ctx = advancedfx::ParseCompletionContext(args, rawLine);
+	advancedfx::SuggestCandidates(ctx, 1, { "0", "0.5", "1" }, outSuggestions);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -232,6 +248,28 @@ CON_COMMAND(mirv_fov,"allows overriding FOV (Field Of View) of the camera")
 			advancedfx::Message("default (currently: %f)\n", GetLastCameraFov());
 		else
 			advancedfx::Message("%f\n", g_fMirvFovValue);
+	}
+}
+
+CON_COMMAND_COMPLETER(mirv_fov)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "default", "handleZoom" }, outSuggestions);
+	} else if (argc >= 2 && 0 == _stricmp(args->ArgV(1), "handleZoom")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "enabled", "minUnzoomedFov" }, outSuggestions);
+		} else if (ctx.ActiveArg == 3 && argc >= 3) {
+			const char* arg2 = args->ArgV(2);
+			if (0 == _stricmp(arg2, "enabled")) {
+				SuggestCandidates(ctx, 3, { "0", "1" }, outSuggestions);
+			} else if (0 == _stricmp(arg2, "minUnzoomedFov")) {
+				SuggestCandidates(ctx, 3, { "current" }, outSuggestions);
+			}
+		}
 	}
 }
 
@@ -474,6 +512,56 @@ CON_COMMAND(mirv_glow, "Manage glow drawing.")
         , arg0
         , arg0
     );
+}
+
+CON_COMMAND_COMPLETER(mirv_glow)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "projectiles", "players", "entities" }, outSuggestions);
+		return;
+	}
+	if (argc < 2) return;
+	const char* arg1 = args->ArgV(1);
+
+	if (0 == _stricmp(arg1, "projectiles")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "smokes", "grenades", "flashbangs", "molotovs", "decoys" }, outSuggestions);
+		} else if (ctx.ActiveArg == 3) {
+			SuggestCandidates(ctx, 3, { "T", "CT" }, outSuggestions);
+		} else if (ctx.ActiveArg == 4) {
+			SuggestCandidates(ctx, 4, { "0", "1" }, outSuggestions);
+		}
+	} else if (0 == _stricmp(arg1, "players")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "set", "remove", "print", "help" }, outSuggestions);
+		} else if (argc >= 3) {
+			const char* arg2 = args->ArgV(2);
+			if (0 == _stricmp(arg2, "remove") && ctx.ActiveArg == 3) {
+				std::vector<std::string> ids;
+				for (const auto& kv : g_MirvGlow.players) ids.push_back("x" + std::to_string(kv.first));
+				SuggestCandidates(ctx, 3, ids, outSuggestions);
+			} else if (0 == _stricmp(arg2, "set") && ctx.ActiveArg == 4) {
+				SuggestCandidates(ctx, 4, { "0", "1" }, outSuggestions);
+			}
+		}
+	} else if (0 == _stricmp(arg1, "entities")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "set", "remove", "print" }, outSuggestions);
+		} else if (argc >= 3) {
+			const char* arg2 = args->ArgV(2);
+			if (0 == _stricmp(arg2, "remove") && ctx.ActiveArg == 3) {
+				std::vector<std::string> ids;
+				for (const auto& kv : g_MirvGlow.entities) ids.push_back(std::to_string(kv.first));
+				SuggestCandidates(ctx, 3, ids, outSuggestions);
+			} else if (0 == _stricmp(arg2, "set") && ctx.ActiveArg == 4) {
+				SuggestCandidates(ctx, 4, { "0", "1" }, outSuggestions);
+			}
+		}
+	}
 }
 
 typedef void* (__fastcall * ForceUpdateSkybox_t)(void* This);

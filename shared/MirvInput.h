@@ -198,6 +198,7 @@ public:
 	}
 
 	void ConCommand(advancedfx::ICommandArgs * args);
+	std::vector<std::string> MemListNames() const;
 
 private:
 	class Mem
@@ -208,6 +209,11 @@ private:
 		}
 
 		void Console(advancedfx::ICommandArgs * args);
+		std::vector<std::string> ListNames() const {
+			std::vector<std::string> names;
+			for (const auto& kv : m_Map) names.push_back(kv.first);
+			return names;
+		}
 
 	private:
 		struct CData

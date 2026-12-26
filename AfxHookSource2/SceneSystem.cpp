@@ -1455,6 +1455,35 @@ CON_COMMAND(mirv_sky, "")
 	);
 }
 
+CON_COMMAND_COMPLETER(mirv_sky)
+{
+	using namespace advancedfx;
+	CompletionContext ctx = ParseCompletionContext(args, rawLine);
+	const int argc = args->ArgC();
+
+	if (ctx.ActiveArg == 1) {
+		SuggestCandidates(ctx, 1, { "color", "material", "clouds" }, outSuggestions);
+		return;
+	}
+	if (argc < 2) return;
+	const char* arg1 = args->ArgV(1);
+
+	if (0 == _stricmp(arg1, "color") || 0 == _stricmp(arg1, "material")) {
+		SuggestCandidates(ctx, 2, { "default" }, outSuggestions);
+	} else if (0 == _stricmp(arg1, "clouds")) {
+		if (ctx.ActiveArg == 2) {
+			SuggestCandidates(ctx, 2, { "color", "draw" }, outSuggestions);
+		} else if (ctx.ActiveArg == 3 && argc >= 3) {
+			const char* arg2 = args->ArgV(2);
+			if (0 == _stricmp(arg2, "color")) {
+				SuggestCandidates(ctx, 3, { "default" }, outSuggestions);
+			} else if (0 == _stricmp(arg2, "draw")) {
+				SuggestCandidates(ctx, 3, { "0", "1" }, outSuggestions);
+			}
+		}
+	}
+}
+
 CON_COMMAND(__mirv_scene_filter, "")
 {
 	auto argc = args->ArgC();

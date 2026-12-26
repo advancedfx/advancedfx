@@ -102,6 +102,20 @@ CClassicRecordingSettings::CShared::~CShared()
 	m_DefaultSettings->Release();
 }
 
+std::vector<std::string> CRecordingSettings::ListNames(bool removableOnly)
+{
+	std::vector<std::string> names;
+	for (auto it = m_Shared.m_NamedSettings.begin(); it != m_Shared.m_NamedSettings.end(); ++it)
+	{
+		if (CRecordingSettings * s = it->second.Settings)
+		{
+			if (removableOnly && s->GetProtected()) continue;
+			names.emplace_back(s->GetName());
+		}
+	}
+	return names;
+}
+
 void CRecordingSettings::Console(ICommandArgs * args)
 {
 	int argC = args->ArgC();

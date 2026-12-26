@@ -26,6 +26,22 @@ public:
 };
 
 typedef void (*CommandCallback_t)(ICommandArgs* args);
+typedef void (*CommandCompleteCallback_t)(ICommandArgs* args, const std::string& rawLine, std::vector<std::string>& outSuggestions);
+
+constexpr size_t kMaxAutoCompleteResults = 64;
+
+struct CompletionContext {
+	int ActiveArg = 0;
+	std::string Prefix;
+	std::string CmdPrefix;
+};
+
+bool EndsInsideUnclosedQuote(const std::string& line);
+std::string QuoteTokenIfNeeded(const std::string& token);
+CompletionContext ParseCompletionContext(ICommandArgs* args, const std::string& rawLine);
+void SuggestCandidates(const CompletionContext& ctx, int targetArgIdx,
+	const std::vector<std::string>& candidates,
+	std::vector<std::string>& outSuggestions);
 
 // CSubCommandArgs /////////////////////////////////////////////////////////////
 

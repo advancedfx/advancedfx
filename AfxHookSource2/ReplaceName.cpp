@@ -284,6 +284,42 @@ CON_COMMAND(mirv_replace_name, "Replace player names (and clan tags)")
     );
 }
 
+CON_COMMAND_COMPLETER(mirv_replace_name)
+{
+    using namespace advancedfx;
+    CompletionContext ctx = ParseCompletionContext(args, rawLine);
+    const int argc = args->ArgC();
+
+    if (ctx.ActiveArg == 1) {
+        SuggestCandidates(ctx, 1, { "byUserId", "byXuid", "help", "debug", "oldDebug" }, outSuggestions);
+        return;
+    }
+    if (argc < 2) return;
+    const char* arg1 = args->ArgV(1);
+
+    if (0 == _stricmp(arg1, "byUserId")) {
+        if (ctx.ActiveArg == 2) {
+            SuggestCandidates(ctx, 2, { "add", "remove", "print" }, outSuggestions);
+        } else if (ctx.ActiveArg == 3 && argc >= 3 && 0 == _stricmp(args->ArgV(2), "remove")) {
+            std::vector<std::string> ids;
+            for (const auto& kv : g_UserId_To_ReplaceName) ids.push_back(std::to_string(kv.first));
+            SuggestCandidates(ctx, 3, ids, outSuggestions);
+        }
+    } else if (0 == _stricmp(arg1, "byXuid")) {
+        if (ctx.ActiveArg == 2) {
+            SuggestCandidates(ctx, 2, { "add", "remove", "print" }, outSuggestions);
+        } else if (ctx.ActiveArg == 3 && argc >= 3 && 0 == _stricmp(args->ArgV(2), "remove")) {
+            std::vector<std::string> ids;
+            for (const auto& kv : g_SteamId_To_ReplaceName) ids.push_back("x" + std::to_string(kv.first));
+            SuggestCandidates(ctx, 3, ids, outSuggestions);
+        }
+    } else if (0 == _stricmp(arg1, "help")) {
+        SuggestCandidates(ctx, 2, { "players" }, outSuggestions);
+    } else if (0 == _stricmp(arg1, "debug") || 0 == _stricmp(arg1, "oldDebug")) {
+        SuggestCandidates(ctx, 2, { "0", "1" }, outSuggestions);
+    }
+}
+
 #ifdef _DEBUG
 CON_COMMAND(__mirv_get_decorated_player_name, "")
 {

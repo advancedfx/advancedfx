@@ -47,6 +47,7 @@ struct SceneActionFilterQuery {
 class CSceneActionFilterList {
 public:
 	bool Empty() const { return m_Entries.empty(); }
+	size_t Size() const { return m_Entries.size(); }
 
 	/// <summary>Finds the first matching filter. Returns false if none matched (fall through).</summary>
 	bool Match(const SceneActionFilterQuery& query, SceneActionFilterAction& outAction) const;
